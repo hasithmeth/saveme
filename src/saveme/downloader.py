@@ -24,6 +24,27 @@ class _Cancelled(Exception):
     """Raised out of a progress hook to abort the download."""
 
 
+def _as_int(value: Any) -> int | None:
+    """Coerce a yt-dlp progress number to an int, or None.
+
+    yt-dlp's progress dicts are loosely typed and several fields it annotates
+    as ints are floats in practice: `total_bytes_estimate` is a fragment-count
+    extrapolation (`downloader/fragment.py`) and `eta` is an exponentially
+    smoothed average (`utils/progress.py`). `Job` is a plain dataclass, so a
+    float is stored without complaint and only fails later, when `to_view()`
+    builds the pydantic `JobView` — which rejects a float carrying a
+    fractional part. One such tick therefore poisons the job permanently and
+    every later `GET /api/jobs` returns 500 for *every* job until restart.
+    """
+    if value is None:
+        return None
+    try:
+        return round(value)
+    except (TypeError, ValueError, OverflowError):
+        # Non-numeric, NaN, or infinity: report "unknown" rather than crash.
+        return None
+
+
 def _phase_of(info: Any) -> str | None:
     if not isinstance(info, dict):
         return None
@@ -59,7 +80,10 @@ class DownloadRunner:
                 if not total:
                     total = d.get("total_bytes_estimate")
                     estimate = bool(total)
-                got = d.get("downloaded_bytes") or 0
+                # Coerce here, at the boundary with yt-dlp, so `Job` only ever
+                # holds the types it declares.
+                total = _as_int(total)
+                got = _as_int(d.get("downloaded_bytes")) or 0
                 manager.update(
                     job.id,
                     status=JobStatus.DOWNLOADING,
@@ -68,7 +92,7 @@ class DownloadRunner:
                     total_is_estimate=estimate,
                     percent=(got / total * 100.0) if total else 0.0,
                     speed=d.get("speed"),
-                    eta=d.get("eta"),
+                    eta=_as_int(d.get("eta")),
                     phase=_phase_of(d.get("info_dict")),
                     filename=os.path.basename(d.get("filename") or d.get("tmpfilename") or ""),
                 )

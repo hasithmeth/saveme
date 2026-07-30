@@ -23,6 +23,11 @@
      "total_bytes_estimate": 2048.0, "speed": 1024.0, "eta": 2,
      "tmpfilename": "/tmp/dl/stream.mp4.part", "info_dict": {"vcodec": "avc1", "acodec": "none"}}
   ],
+  "fractional_estimate": [
+    {"status": "downloading", "downloaded_bytes": 90230213, "total_bytes": null,
+     "total_bytes_estimate": 992532349.0909091, "speed": 1048576.0, "eta": 861.3636363636364,
+     "tmpfilename": "/tmp/dl/frag.mp4.part", "info_dict": {"vcodec": "avc1", "acodec": "none"}}
+  ],
   "no_total": [
     {"status": "downloading", "downloaded_bytes": 4096, "total_bytes": null,
      "total_bytes_estimate": null, "speed": null, "eta": null,

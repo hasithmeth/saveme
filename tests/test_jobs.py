@@ -152,6 +152,90 @@ def test_two_finished_events_do_not_complete_the_job(
     assert "completed" not in statuses
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        (0, 0),
+        (42, 42),
+        (992532349.0909091, 992532349),
+        (861.3636363636364, 861),
+        (0.4, 0),  # rounds to 0, which the caller turns back into None
+        ("nonsense", None),
+        (float("nan"), None),
+        (float("inf"), None),
+    ],
+)
+def test_as_int_coerces_yt_dlp_progress_numbers(value, expected) -> None:
+    from saveme.downloader import _as_int
+
+    assert _as_int(value) == expected
+
+
+def test_fractional_estimate_does_not_break_the_view(
+    settings: Settings, progress_events: dict
+) -> None:
+    """The regression: yt-dlp's fragment extrapolation is a float.
+
+    `snapshot()` builds the pydantic JobView, which refuses a float with a
+    fractional part. Before the fix this raised ValidationError, and because
+    the bad value stayed on the in-memory Job, every subsequent
+    GET /api/jobs returned 500 for every job until the process restarted.
+    """
+    seen: list[int | None] = []
+
+    def runner(job: Job, manager: JobManager) -> None:
+        from saveme.downloader import DownloadRunner
+
+        hook = DownloadRunner(manager.settings, manager.ffmpeg)._progress_hook(job, manager)
+        for event in progress_events["fractional_estimate"]:
+            hook(dict(event))
+            seen.append(manager.snapshot(job.id).total_bytes)
+        manager.finish(job.id, JobStatus.COMPLETED)
+
+    manager = make_manager(settings, runner)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
+    assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
+    assert seen == [992532349]
+
+
+def test_fractional_eta_does_not_break_the_view(
+    settings: Settings, progress_events: dict
+) -> None:
+    """Same defect, second field: `eta` is an exponentially smoothed float.
+
+    It only escaped notice because pydantic accepts a float that happens to be
+    whole (42.0) and rejects only a fractional one (42.7).
+    """
+    etas: list[int | None] = []
+
+    def runner(job: Job, manager: JobManager) -> None:
+        from saveme.downloader import DownloadRunner
+
+        hook = DownloadRunner(manager.settings, manager.ffmpeg)._progress_hook(job, manager)
+        for event in progress_events["fractional_estimate"]:
+            hook(dict(event))
+            etas.append(manager.snapshot(job.id).eta)
+        manager.finish(job.id, JobStatus.COMPLETED)
+
+    manager = make_manager(settings, runner)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
+    assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
+    assert etas == [861]
+
+
+def test_fractional_estimate_is_still_flagged_as_an_estimate(
+    settings: Settings, progress_events: dict
+) -> None:
+    """Rounding must not cost the estimate flag, or the UI shows a jumpy bar
+    as though it were an exact total."""
+    manager = make_manager(settings, replaying_runner(progress_events["fractional_estimate"]))
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
+    job_id = views[0].id
+    assert wait_for(lambda: manager.snapshot(job_id).status == "completed")
+    assert manager.snapshot(job_id).total_is_estimate is True
+
+
 def test_phase_is_labelled_from_codecs(settings: Settings, progress_events: dict) -> None:
     phases: list[str | None] = []
 
