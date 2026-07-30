@@ -1,0 +1,55 @@
+Written offer for the source of the bundled ffmpeg and ffprobe
+=============================================================
+
+This saveme download includes prebuilt `ffmpeg` and `ffprobe` binaries. They
+are separate programs, licensed under the GNU General Public License version 3
+or later. saveme itself is MIT-licensed and does not link against them — it
+runs them as external processes — but redistributing the binaries carries the
+obligation to make their corresponding source available. This file discharges
+that obligation.
+
+Version
+-------
+ffmpeg 6.1.2 (git n6.1.2-9-g4571c80b40, build dated 2024-10-23)
+
+Build configuration includes `--enable-gpl --enable-version3`, which is why the
+GPL v3 applies. `--disable-libfdk-aac` is set, so no non-free components are
+included.
+
+Where these binaries came from
+------------------------------
+Redistributed unmodified from:
+
+    https://github.com/descriptinc/ffmpeg-ffprobe-static
+    release tag: b6.1.2-rc.1
+
+Exact download URLs and SHA-256 digests for every platform are recorded in
+`packaging/ffmpeg.lock.json` in the saveme source repository, so anyone can
+verify that the binaries in this archive are byte-for-byte what that release
+published.
+
+Corresponding source
+--------------------
+1. FFmpeg source for this version:
+
+       https://github.com/FFmpeg/FFmpeg/releases/tag/n6.1.2
+       https://ffmpeg.org/releases/
+
+2. The scripts and toolchain used to produce these particular binaries
+   (the build reports `/ffbuild/prefix` and a crosstool-NG cross toolchain,
+   which is the FFmpeg-Builds recipe):
+
+       https://github.com/BtbN/FFmpeg-Builds
+
+3. If either of the above becomes unavailable, or you would prefer to receive
+   the corresponding source directly, open an issue on the saveme repository
+   and we will provide a copy of the complete corresponding source for these
+   binaries, on a physical medium or by download, for no more than the cost of
+   distribution. This offer is valid to any third party and for at least three
+   years from the date this build was distributed.
+
+Full licence text
+-----------------
+See `ffmpeg-COPYING.GPLv3` (the GPL v3 itself) and `ffmpeg-LICENSE.md`
+(FFmpeg's own summary of which components fall under which licence), both in
+this directory.

@@ -1,0 +1,253 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish_draft:
+        description: "Create a draft GitHub Release from this run"
+        type: boolean
+        default: false
+  schedule:
+    # A frozen build pins yt-dlp forever and extractors break weekly, so
+    # produce a fresh draft monthly. Refreshing is then one click.
+    - cron: "0 6 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve the version, and gate on the tag
+        id: v
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            python3 packaging/version.py --check-tag "${GITHUB_REF_NAME}" > /dev/null
+          fi
+          python3 packaging/version.py --github-output >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv python install 3.11
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+
+  build:
+    needs: [prepare, test]
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            os: windows-latest
+            archive: zip
+          - target: macos-arm64
+            os: macos-15
+            archive: zip
+          - target: macos-x64
+            # The last Intel macOS image; GitHub drops x86_64 macOS in Aug 2027.
+            os: macos-15-intel
+            archive: zip
+          - target: linux-x64
+            os: ubuntu-latest
+            archive: tar.gz
+            # Built in manylinux rather than on the runner so the glibc floor is
+            # 2.28 (Debian 10+, RHEL 8+) instead of whatever ubuntu-latest ships
+            # today — and so a runner-image retirement cannot move it.
+            container: quay.io/pypa/manylinux_2_28_x86_64
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      STEM: saveme-${{ needs.prepare.outputs.version }}-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Inside the container, install uv from its own installer rather than via
+      # setup-uv: fewer assumptions about the image, and the tool cache the
+      # action writes to is not shared with the container anyway.
+      - name: Set up uv (container)
+        if: matrix.container != ''
+        run: |
+          set -euo pipefail
+          echo "/opt/python/cp311-cp311/bin" >> "$GITHUB_PATH"
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Set up uv (runner)
+        if: matrix.container == ''
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install Python
+        if: matrix.container == ''
+        run: uv python install 3.11
+
+      - name: Use the container's Python
+        if: matrix.container != ''
+        run: echo "UV_PYTHON=/opt/python/cp311-cp311/bin/python3.11" >> "$GITHUB_ENV"
+
+      # No --extra ffmpeg: imageio-ffmpeg is 77 MB and its ffmpeg is superseded
+      # by the pinned pair below. The spec excludes it too, belt and braces.
+      - name: Install dependencies
+        run: uv sync --frozen --group build
+
+      - name: Cache the ffmpeg download
+        uses: actions/cache@v4
+        with:
+          path: packaging/ffmpeg
+          key: ffmpeg-${{ matrix.target }}-${{ hashFiles('packaging/ffmpeg.lock.json') }}
+
+      - name: Fetch ffmpeg + ffprobe
+        shell: bash
+        run: python3 packaging/fetch_ffmpeg.py --target ${{ matrix.target }}
+
+      - name: Build
+        shell: bash
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: uv run pyinstaller packaging/saveme.spec --noconfirm --clean --distpath dist --workpath build
+
+      - name: Sign (real if secrets exist, ad-hoc otherwise)
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_NOTARY_KEY_P8: ${{ secrets.MACOS_NOTARY_KEY_P8 }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: bash packaging/sign_macos.sh dist/saveme.app
+
+      - name: Stage the archive contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf stage && mkdir -p "stage/$STEM"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            cp -R dist/saveme.app "stage/$STEM/"
+          else
+            cp -R dist/saveme "stage/$STEM/saveme"
+          fi
+          # No `|| true` here: a missing licence file must fail the build, not
+          # ship an archive that quietly lacks its GPL text.
+          cp README.md LICENSE .env.example THIRD_PARTY_LICENSES.md "stage/$STEM/"
+          mkdir -p "stage/$STEM/licenses"
+          cp -R packaging/licenses/. "stage/$STEM/licenses/"
+          test -f "stage/$STEM/licenses/ffmpeg-COPYING.GPLv3"
+          test -f "stage/$STEM/licenses/ffmpeg-SOURCE-OFFER.txt"
+
+      - name: Smoke test the built artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ runner.os }}" in
+            macOS)   BIN="stage/$STEM/saveme.app/Contents/MacOS/saveme" ;;
+            Windows) BIN="stage/$STEM/saveme/saveme.exe" ;;
+            *)       BIN="stage/$STEM/saveme/saveme" ;;
+          esac
+          python3 packaging/smoke_test.py --binary "$BIN" --expect-ffmpeg-source frozen
+
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "stage/$env:STEM" -DestinationPath "$env:STEM.zip" -CompressionLevel Optimal
+
+      - name: Archive (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        # ditto, not zip: `zip -r` flattens the symlinks inside a .app and drops
+        # the extended attributes the code signature lives in, which turns a
+        # signed bundle into a "damaged" one on the user's machine.
+        run: ditto -c -k --keepParent --sequesterRsrc "stage/$STEM" "$STEM.zip"
+
+      - name: Archive (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: tar -C stage -czf "$STEM.tar.gz" "$STEM"
+
+      - name: Checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="$STEM.${{ matrix.archive }}"
+          if command -v sha256sum > /dev/null; then
+            sha256sum "$FILE" > "$FILE.sha256"
+          else
+            shasum -a 256 "$FILE" > "$FILE.sha256"
+          fi
+          cat "$FILE.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.STEM }}
+          path: |
+            ${{ env.STEM }}.${{ matrix.archive }}
+            ${{ env.STEM }}.${{ matrix.archive }}.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, build]
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_draft
+    runs-on: ubuntu-latest
+    permissions:
+      # The only job that can write to the repository.
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Collect checksums
+        run: |
+          set -euo pipefail
+          cd artifacts
+          cat ./*.sha256 | sed 's|.*/||' > SHA256SUMS.txt
+          rm -f ./*.sha256
+          cat SHA256SUMS.txt
+
+      - name: Create a draft release
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+          fi
+          sed "s/__VERSION__/${VERSION}/g" packaging/release-notes.md > notes.md
+          # Draft on purpose: a human downloads one artifact and runs it before
+          # publishing. The smoke test cannot catch Gatekeeper's "damaged"
+          # dialog or a SmartScreen block.
+          gh release create "$TAG" \
+            --draft \
+            --title "saveme ${VERSION}" \
+            --notes-file notes.md \
+            artifacts/*
