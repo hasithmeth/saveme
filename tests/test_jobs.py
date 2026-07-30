@@ -167,9 +167,9 @@ def test_two_finished_events_do_not_complete_the_job(
     ],
 )
 def test_as_int_coerces_yt_dlp_progress_numbers(value, expected) -> None:
-    from saveme.downloader import _as_int
+    from saveme.coerce import as_int
 
-    assert _as_int(value) == expected
+    assert as_int(value) == expected
 
 
 def test_fractional_estimate_does_not_break_the_view(

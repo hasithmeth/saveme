@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     cookies_file: Path | None = None
     cookies_from_browser: str | None = None
     allowed_url_schemes: frozenset[str] = frozenset({"http", "https"})
+    # Extra Host header values to accept, for reaching saveme from a phone on
+    # the same network. The allowlist exists to stop DNS rebinding, so this is
+    # opt-in and deliberately never wildcards.
+    extra_allowed_hosts: frozenset[str] = frozenset()
     ffmpeg_location: Path | None = None
     # Browser impersonation. "auto" picks any target the backend supports,
     # "off" disables it, anything else is a yt-dlp target ("chrome",

@@ -97,6 +97,7 @@ class JobView(BaseModel):
     eta: int | None = None
     phase: str | None = None
     filename: str | None = None
+    desired_filename: str | None = None
     output_path: str | None = None
     error: str | None = None
     error_code: str | None = None
@@ -132,6 +133,15 @@ class DownloadRequest(BaseModel):
     items: Annotated[list[DownloadItem], Field(min_length=1, max_length=500)]
     preset: FormatPreset | None = None
     playlist_title: str | None = None
+
+
+class RenameRequest(BaseModel):
+    filename: str = Field(
+        description=(
+            "New name without a path. The extension is kept from the existing "
+            "file and never taken from here."
+        ),
+    )
 
 
 class EnqueueResponse(BaseModel):
