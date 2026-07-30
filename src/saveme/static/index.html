@@ -52,32 +52,67 @@
     </dl>
   </section>
 
-  <main>
-    <form id="extract-form" class="urlbar" autocomplete="off">
-      <input type="text" id="url-input" placeholder="Paste a video, playlist, or channel URL"
-             spellcheck="false" autofocus required>
-      <select id="preset-select" aria-label="Quality preset"></select>
-      <button type="submit" id="extract-button" class="primary">Extract</button>
-    </form>
+  <!-- One grid so the downloads panel can be a right-hand column on a wide
+       screen and a bottom sheet on a narrow one, without moving in the DOM. -->
+  <div class="workspace">
+    <main>
+      <form id="extract-form" class="urlbar" autocomplete="off">
+        <!-- A textarea, not an input: it makes a multi-line paste of several
+             URLs work natively. Enter still submits; Shift+Enter adds a line. -->
+        <textarea id="url-input" rows="1"
+                  placeholder="Paste one or more links — a video, playlist, or channel"
+                  spellcheck="false" autocapitalize="off" autocorrect="off"
+                  enterkeyhint="go" autofocus required></textarea>
+        <div class="urlbar-actions">
+          <button type="button" id="paste-button" class="ghost hidden"
+                  title="Paste from the clipboard">Paste</button>
+          <select id="preset-select" aria-label="Quality preset"></select>
+          <button type="submit" id="extract-button" class="primary">Extract</button>
+        </div>
+      </form>
 
-    <p id="extract-error" class="error hidden" role="alert"></p>
+      <p id="extract-error" class="error hidden" role="alert"></p>
 
-    <section id="results" class="results" aria-live="polite"></section>
-  </main>
+      <section id="results" class="results" aria-live="polite"></section>
 
-  <section id="downloads" class="downloads hidden">
-    <header class="downloads-head">
-      <button id="downloads-toggle" class="ghost" aria-expanded="true">
-        <span id="downloads-title">Downloads</span>
-      </button>
-      <button id="clear-completed" class="ghost small">Clear completed</button>
-    </header>
-    <div id="job-list" class="job-list"></div>
-  </section>
+      <p id="results-empty" class="empty-hint">
+        Nothing here yet. Paste a link above — or several, one per line.
+      </p>
+    </main>
+
+    <section id="downloads" class="downloads hidden" aria-label="Downloads">
+      <header class="downloads-head">
+        <button id="downloads-toggle" class="ghost" aria-expanded="true">
+          <span id="downloads-title">Downloads</span>
+        </button>
+        <button id="clear-completed" class="ghost small">Clear completed</button>
+      </header>
+      <div id="job-list" class="job-list"></div>
+    </section>
+  </div>
 
   <!-- Templates keep markup out of JS, which keeps titles on .textContent.
        Remote titles through innerHTML would be a live XSS vector against a
        page that can drive a local file-writing API. -->
+  <!-- One of these per pasted link. Without a wrapper, cards from different
+       URLs would sit as flat siblings in #results and visually merge. -->
+  <template id="tpl-extraction">
+    <section class="extraction">
+      <header class="extraction-head">
+        <div class="extraction-id">
+          <span class="extraction-title"></span>
+          <span class="extraction-url"></span>
+        </div>
+        <div class="extraction-actions">
+          <span class="extraction-spinner" aria-label="Extracting">…</span>
+          <button class="ghost small extraction-dismiss" title="Remove">&times;</button>
+        </div>
+      </header>
+      <p class="extraction-error error hidden" role="alert"></p>
+      <div class="extraction-body"></div>
+    </section>
+  </template>
+
   <template id="tpl-playlist-head">
     <div class="playlist-head">
       <div>
@@ -108,10 +143,22 @@
         <span class="job-title"></span>
         <span class="job-chip"></span>
       </div>
+
+      <!-- Hidden until Rename is pressed. It replaces the title row rather
+           than sitting beside it, so the poll loop has nothing to fight. -->
+      <form class="job-rename hidden">
+        <input type="text" class="job-rename-input" spellcheck="false"
+               autocomplete="off" aria-label="New file name">
+        <button type="submit" class="primary small job-rename-save">Save</button>
+        <button type="button" class="ghost small job-rename-cancel">Cancel</button>
+      </form>
+      <p class="job-rename-error error hidden" role="alert"></p>
+
       <div class="progress"><div class="progress-fill"></div></div>
       <div class="job-foot">
         <span class="job-stats"></span>
         <span class="job-buttons">
+          <button class="ghost small job-rename-open">Rename</button>
           <button class="ghost small job-copy hidden">Copy path</button>
           <button class="ghost small job-retry hidden">Retry</button>
           <button class="ghost small job-cancel">Cancel</button>
