@@ -1,0 +1,35 @@
+{
+  "merge_two_streams": [
+    {"status": "downloading", "downloaded_bytes": 0, "total_bytes": 1000,
+     "speed": null, "eta": null, "filename": "/tmp/dl/video.f137.mp4",
+     "info_dict": {"vcodec": "avc1.640028", "acodec": "none"}},
+    {"status": "downloading", "downloaded_bytes": 450, "total_bytes": 1000,
+     "speed": 220000.0, "eta": 3, "filename": "/tmp/dl/video.f137.mp4",
+     "info_dict": {"vcodec": "avc1.640028", "acodec": "none"}},
+    {"status": "downloading", "downloaded_bytes": 1000, "total_bytes": 1000,
+     "speed": 240000.0, "eta": 0, "filename": "/tmp/dl/video.f137.mp4",
+     "info_dict": {"vcodec": "avc1.640028", "acodec": "none"}},
+    {"status": "finished", "total_bytes": 1000, "filename": "/tmp/dl/video.f137.mp4"},
+    {"status": "downloading", "downloaded_bytes": 10, "total_bytes": 200,
+     "speed": null, "eta": null, "filename": "/tmp/dl/video.f140.m4a",
+     "info_dict": {"vcodec": "none", "acodec": "mp4a.40.2"}},
+    {"status": "downloading", "downloaded_bytes": 200, "total_bytes": 200,
+     "speed": 190000.0, "eta": 0, "filename": "/tmp/dl/video.f140.m4a",
+     "info_dict": {"vcodec": "none", "acodec": "mp4a.40.2"}},
+    {"status": "finished", "total_bytes": 200, "filename": "/tmp/dl/video.f140.m4a"}
+  ],
+  "estimate_only": [
+    {"status": "downloading", "downloaded_bytes": 512, "total_bytes": null,
+     "total_bytes_estimate": 2048.0, "speed": 1024.0, "eta": 2,
+     "tmpfilename": "/tmp/dl/stream.mp4.part", "info_dict": {"vcodec": "avc1", "acodec": "none"}}
+  ],
+  "no_total": [
+    {"status": "downloading", "downloaded_bytes": 4096, "total_bytes": null,
+     "total_bytes_estimate": null, "speed": null, "eta": null,
+     "tmpfilename": "/tmp/dl/live.ts.part", "info_dict": {}}
+  ],
+  "postprocess": [
+    {"status": "started", "postprocessor": "Merger"},
+    {"status": "finished", "postprocessor": "Merger"}
+  ]
+}

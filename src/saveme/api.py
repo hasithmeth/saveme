@@ -1,0 +1,286 @@
+"""HTTP routes. Everything lives under /api."""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from . import __version__
+from .config import (
+    RUNTIME_EDITABLE,
+    ConfigState,
+    Settings,
+    describe_path,
+    load_overlay,
+    save_overlay,
+    validate_download_dir,
+)
+from .errors import ConfigError, JobConflictError
+from .extractor import Extractor
+from .formats import PRESET_LABELS, FormatPreset, requires_ffmpeg
+from .jobs import TERMINAL, JobManager
+from .models import (
+    ClearedResponse,
+    ConfigResponse,
+    ConfigUpdate,
+    ConfigValue,
+    DownloadRequest,
+    EnqueueResponse,
+    ExtractRequest,
+    ExtractResponse,
+    HealthResponse,
+    JobListResponse,
+    JobView,
+    PathCheckRequest,
+    PathCheckResponse,
+    PresetOption,
+)
+from .system import FFmpegInfo, detect_ffmpeg, ytdlp_version
+
+log = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+# --------------------------------------------------------------------------
+# Dependencies
+# --------------------------------------------------------------------------
+
+
+def get_state(request: Request) -> ConfigState:
+    return request.app.state.config
+
+
+def get_settings_dep(state: Annotated[ConfigState, Depends(get_state)]) -> Settings:
+    return state.settings
+
+
+def get_ffmpeg(request: Request) -> FFmpegInfo:
+    return request.app.state.ffmpeg
+
+
+def get_jobs(request: Request) -> JobManager:
+    return request.app.state.jobs
+
+
+def get_extractor(request: Request) -> Extractor:
+    extractor = getattr(request.app.state, "extractor", None)
+    if extractor is None:
+        extractor = Extractor(request.app.state.config.settings, request.app.state.ffmpeg)
+        request.app.state.extractor = extractor
+    return extractor
+
+
+StateDep = Annotated[ConfigState, Depends(get_state)]
+SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
+FFmpegDep = Annotated[FFmpegInfo, Depends(get_ffmpeg)]
+JobsDep = Annotated[JobManager, Depends(get_jobs)]
+ExtractorDep = Annotated[Extractor, Depends(get_extractor)]
+
+
+# --------------------------------------------------------------------------
+# Health
+# --------------------------------------------------------------------------
+
+
+@router.get("/health", response_model=HealthResponse)
+async def health(
+    request: Request,
+    settings: SettingsDep,
+    jobs: JobsDep,
+    refresh: Annotated[bool, Query()] = False,
+) -> HealthResponse:
+    if refresh:
+        request.app.state.ffmpeg = detect_ffmpeg(settings)
+        request.app.state.extractor = None
+    ffmpeg = request.app.state.ffmpeg
+
+    writable = os.access(settings.download_dir, os.W_OK) and settings.download_dir.is_dir()
+    degraded = not ffmpeg.available or not writable
+
+    return HealthResponse(
+        status="degraded" if degraded else "ok",
+        version=__version__,
+        ytdlp_version=ytdlp_version(),
+        ffmpeg=ffmpeg.as_dict(),  # type: ignore[arg-type]
+        download_dir=str(settings.download_dir),
+        download_dir_writable=writable,
+        active_jobs=jobs.active_count,
+    )
+
+
+# --------------------------------------------------------------------------
+# Extraction
+# --------------------------------------------------------------------------
+
+
+@router.post("/extract", response_model=ExtractResponse)
+async def extract(payload: ExtractRequest, extractor: ExtractorDep) -> ExtractResponse:
+    return await extractor.extract(payload.url, force_playlist=payload.force_playlist)
+
+
+# --------------------------------------------------------------------------
+# Downloads
+# --------------------------------------------------------------------------
+
+
+@router.post("/download", response_model=EnqueueResponse, status_code=202)
+async def enqueue(
+    payload: DownloadRequest, settings: SettingsDep, jobs: JobsDep
+) -> EnqueueResponse:
+    from .extractor import validate_url
+
+    urls = [validate_url(u, settings) for u in payload.urls]
+    preset = payload.preset or settings.default_preset
+    views, batch_id = jobs.enqueue(
+        urls,
+        preset=preset,
+        titles=payload.titles,
+        playlist_title=payload.playlist_title,
+    )
+    return EnqueueResponse(jobs=views, batch_id=batch_id)
+
+
+@router.get("/jobs", response_model=JobListResponse)
+async def list_jobs(
+    jobs: JobsDep,
+    status: Annotated[list[str] | None, Query()] = None,
+    batch_id: Annotated[str | None, Query()] = None,
+    since_version: Annotated[int | None, Query(ge=0)] = None,
+) -> JobListResponse:
+    views, max_version, active, total = jobs.list_jobs(
+        statuses=set(status) if status else None,
+        batch_id=batch_id,
+        since_version=since_version,
+    )
+    return JobListResponse(
+        jobs=views, max_version=max_version, active_count=active, total_count=total
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=JobView)
+async def get_job(job_id: str, jobs: JobsDep) -> JobView:
+    return jobs.get_job(job_id).to_view()
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=JobView, status_code=202)
+async def cancel_job(job_id: str, jobs: JobsDep) -> JobView:
+    return jobs.cancel(job_id)
+
+
+@router.delete("/jobs/{job_id}", status_code=204)
+async def delete_job(job_id: str, jobs: JobsDep) -> Response:
+    jobs.remove(job_id)
+    return Response(status_code=204)
+
+
+@router.post("/jobs/clear-completed", response_model=ClearedResponse)
+async def clear_completed(jobs: JobsDep) -> ClearedResponse:
+    return ClearedResponse(removed=jobs.clear_completed())
+
+
+# --------------------------------------------------------------------------
+# Config
+# --------------------------------------------------------------------------
+
+
+def _config_response(state: ConfigState, ffmpeg: FFmpegInfo) -> ConfigResponse:
+    settings = state.settings
+    return ConfigResponse(
+        download_dir=ConfigValue(
+            value=str(settings.download_dir),
+            source=state.source_of("download_dir"),
+            editable=settings.allow_runtime_config,
+        ),
+        default_preset=ConfigValue(
+            value=settings.default_preset.value,
+            source=state.source_of("default_preset"),
+            editable=settings.allow_runtime_config,
+        ),
+        max_concurrent_downloads=ConfigValue(
+            value=settings.max_concurrent_downloads,
+            source="env",
+            editable=False,
+        ),
+        download_root=str(settings.download_root),
+        presets=[
+            PresetOption(
+                value=preset,
+                label=label,
+                requires_ffmpeg=requires_ffmpeg(preset),
+            )
+            for preset, label in PRESET_LABELS.items()
+        ],
+        allow_runtime_config=settings.allow_runtime_config,
+    )
+
+
+@router.get("/config", response_model=ConfigResponse)
+async def get_config(state: StateDep, ffmpeg: FFmpegDep) -> ConfigResponse:
+    return _config_response(state, ffmpeg)
+
+
+@router.put("/config", response_model=ConfigResponse)
+async def update_config(
+    payload: ConfigUpdate, request: Request, state: StateDep, ffmpeg: FFmpegDep, jobs: JobsDep
+) -> ConfigResponse:
+    settings = state.settings
+    if not settings.allow_runtime_config:
+        raise ConfigError(
+            "Runtime configuration is disabled (SAVEME_ALLOW_RUNTIME_CONFIG=false).",
+            code="runtime_config_disabled",
+            status_code=403,
+        )
+
+    overlay = load_overlay(settings.runtime_config_path)
+
+    for field in payload.reset or []:
+        if field not in RUNTIME_EDITABLE:
+            raise ConfigError(f"{field!r} is not a runtime-editable setting.", code="not_editable")
+        overlay.pop(field, None)
+        if field == "download_dir":
+            settings.download_dir = validate_download_dir(
+                type(settings).model_fields["download_dir"].default,
+                root=settings.download_root,
+            )
+            state.sources["download_dir"] = "default"
+        elif field == "default_preset":
+            settings.default_preset = FormatPreset(
+                type(settings).model_fields["default_preset"].default
+            )
+            state.sources["default_preset"] = "default"
+
+    if payload.download_dir is not None:
+        if jobs.active_count:
+            # Running jobs already hold the old path; a split outcome is more
+            # surprising than a refusal.
+            raise JobConflictError(
+                "Finish or cancel the active downloads before changing the download directory."
+            )
+        resolved = validate_download_dir(payload.download_dir, root=settings.download_root)
+        (resolved / settings.temp_subdir).mkdir(parents=True, exist_ok=True)
+        settings.download_dir = resolved
+        overlay["download_dir"] = str(resolved)
+        state.sources["download_dir"] = "runtime"
+
+    if payload.default_preset is not None:
+        settings.default_preset = payload.default_preset
+        overlay["default_preset"] = payload.default_preset.value
+        state.sources["default_preset"] = "runtime"
+
+    save_overlay(settings.runtime_config_path, overlay)
+    # The extractor and download runner captured the old settings object; it is
+    # mutated in place above, but drop the cached extractor to be explicit.
+    request.app.state.extractor = None
+    return _config_response(state, ffmpeg)
+
+
+@router.post("/config/validate-path", response_model=PathCheckResponse)
+async def validate_path(payload: PathCheckRequest, settings: SettingsDep) -> PathCheckResponse:
+    return PathCheckResponse(**describe_path(payload.path, root=settings.download_root))
+
+
+__all__ = ["router", "TERMINAL"]

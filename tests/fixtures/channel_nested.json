@@ -1,0 +1,41 @@
+{
+  "_type": "playlist",
+  "id": "UCSMOQeBJ2RAnuFungnQOxLg",
+  "title": "Blender - Channel",
+  "webpage_url": "https://example.com/@blender",
+  "entries": [
+    {
+      "_type": "playlist",
+      "id": "UCSMOQeBJ2RAnuFungnQOxLg-videos",
+      "title": "Blender - Videos",
+      "entries": [
+        {
+          "_type": "url",
+          "id": "vid1",
+          "title": "Tab video one",
+          "url": "https://example.com/watch?v=vid1",
+          "duration": 120.0
+        },
+        {
+          "_type": "url",
+          "id": "vid2",
+          "title": "Tab video two",
+          "url": "https://example.com/watch?v=vid2"
+        }
+      ]
+    },
+    {
+      "_type": "playlist",
+      "id": "UCSMOQeBJ2RAnuFungnQOxLg-shorts",
+      "title": "Blender - Shorts",
+      "entries": [
+        {
+          "_type": "url",
+          "id": "short1",
+          "title": "A short",
+          "url": "https://example.com/shorts/short1"
+        }
+      ]
+    }
+  ]
+}

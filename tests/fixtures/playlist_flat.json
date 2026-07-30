@@ -1,0 +1,34 @@
+{
+  "_type": "playlist",
+  "id": "PL590L5WQmH8dpP0RyH5pCfIaDEdt9nk7r",
+  "title": "Blender Open Movies",
+  "uploader": "Blender Foundation",
+  "webpage_url": "https://example.com/playlist?list=PL590",
+  "entries": [
+    {
+      "_type": "url",
+      "ie_key": "Generic",
+      "id": "aqz-KE-bpKQ",
+      "title": "Big Buck Bunny",
+      "url": "https://example.com/watch?v=aqz-KE-bpKQ",
+      "duration": 635.0,
+      "channel": "Blender"
+    },
+    {
+      "_type": "url",
+      "ie_key": "Generic",
+      "id": "eRsGyueVLvQ",
+      "title": "Elephants Dream",
+      "url": "https://example.com/watch?v=eRsGyueVLvQ"
+    },
+    {
+      "_type": "url",
+      "ie_key": "Generic",
+      "id": "WhWc3b3KhnY",
+      "title": "Sintel",
+      "url": "https://example.com/watch?v=WhWc3b3KhnY",
+      "duration": 888.0,
+      "thumbnails": [{"url": "https://example.com/sintel.jpg", "preference": 0}]
+    }
+  ]
+}

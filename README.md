@@ -1,0 +1,234 @@
+# saveme
+
+A local-first video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+Paste a URL, see what's there, click download. Playlists and channels are listed
+entry by entry so you can grab one video or all of them.
+
+It runs entirely on your machine and binds to loopback by default. Nothing leaves
+your computer except the requests yt-dlp makes to the site you asked about.
+
+---
+
+## Requirements
+
+- **Python 3.11+**
+- **[uv](https://docs.astral.sh/uv/)** (or pip, see below)
+- **ffmpeg** — needed to merge separate video and audio streams, and for MP3/M4A
+  conversion. Without it, video downloads still work but quality is capped at
+  whatever pre-merged format the site offers (often 360p or 720p), and the audio
+  presets are unavailable.
+
+| Platform | Command |
+|---|---|
+| Debian/Ubuntu | `sudo apt update && sudo apt install -y ffmpeg` |
+| macOS | `brew install ffmpeg` |
+| Windows | `winget install Gyan.FFmpeg` (or `choco install ffmpeg`) |
+| No admin rights | `uv sync --extra ffmpeg` |
+
+The last option installs `imageio-ffmpeg`, which bundles a static `ffmpeg`
+binary. Note it does **not** ship `ffprobe`, which yt-dlp uses for some format
+detection — a bundled-only setup is slightly degraded. `/api/health` reports
+which one you have.
+
+## Install and run
+
+```sh
+git clone <your-fork> saveme && cd saveme
+uv sync
+uv run saveme
+```
+
+Then open <http://127.0.0.1:8765>.
+
+```sh
+uv run saveme --port 9000 --download-dir ~/Videos --open
+uv run saveme --reload            # development
+uv run uvicorn saveme.app:app     # if you prefer driving uvicorn directly
+python -m saveme                  # equivalent to `saveme`
+```
+
+### Windows
+
+Everything above works unchanged; `~/Downloads/saveme` resolves to
+`C:\Users\<you>\Downloads\saveme`. Two things differ:
+
+- **Paths are capped at 260 characters** unless long paths are enabled in the
+  registry. saveme shortens filenames to fit, but a deeply nested download
+  directory plus a long playlist title can still overflow — if you see a
+  "path too long" error, pick a shorter download directory.
+- **Each drive is its own root.** To save to `D:\Media`, set
+  `SAVEME_DOWNLOAD_ROOT=D:\` as well as `SAVEME_DOWNLOAD_DIR` (see the jail note
+  under Security).
+
+## Configuration
+
+Every setting is an environment variable prefixed `SAVEME_`, readable from a
+`.env` file in the working directory. Copy `.env.example` to `.env` to start.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SAVEME_HOST` | `127.0.0.1` | Bind address. Leave on loopback. |
+| `SAVEME_PORT` | `8765` | Port. |
+| `SAVEME_DOWNLOAD_DIR` | `~/Downloads/saveme` | Where files are saved. |
+| `SAVEME_DOWNLOAD_ROOT` | `~` | Jail: the download directory must live under this. |
+| `SAVEME_TEMP_SUBDIR` | `.incomplete` | Subfolder for `.part` files. |
+| `SAVEME_MAX_CONCURRENT_DOWNLOADS` | `2` | Parallel downloads (1–8). |
+| `SAVEME_DEFAULT_PRESET` | `best` | Default quality preset. |
+| `SAVEME_PLAYLIST_ENTRY_LIMIT` | `500` | Max entries listed from a playlist. |
+| `SAVEME_JOB_RETENTION_HOURS` | `24` | How long finished jobs stay in the list. |
+| `SAVEME_CONCURRENT_FRAGMENT_DOWNLOADS` | `1` | Parallel fragments per download. |
+| `SAVEME_COOKIES_FILE` | — | Netscape-format cookies for logged-in sites. |
+| `SAVEME_COOKIES_FROM_BROWSER` | — | e.g. `firefox`, `chrome:Default`. |
+| `SAVEME_ALLOWED_URL_SCHEMES` | `["http","https"]` | JSON array. |
+| `SAVEME_FFMPEG_LOCATION` | — | Path to the ffmpeg binary or its directory. |
+| `SAVEME_ALLOW_RUNTIME_CONFIG` | `true` | Allow editing settings from the UI. |
+| `SAVEME_RUNTIME_CONFIG_PATH` | `~/.config/saveme/runtime.json` | Where UI edits persist. |
+| `SAVEME_LOG_LEVEL` | `INFO` | |
+
+Complex values need JSON syntax, e.g.
+`SAVEME_ALLOWED_URL_SCHEMES=["http","https"]`.
+
+### Precedence
+
+Highest wins:
+
+1. **Runtime overlay** — what you saved in the UI settings panel, stored in
+   `runtime.json`. Only `download_dir` and `default_preset` can be set this way.
+2. **Environment / `.env`**
+3. **Built-in defaults**
+
+The overlay wins because it is the most recent thing you explicitly asked for —
+otherwise clicking Save would appear to do nothing if you had also set
+`SAVEME_DOWNLOAD_DIR`. The settings panel shows where each value came from, and
+"Reset to environment default" drops it from the overlay.
+
+`max_concurrent_downloads` is deliberately *not* runtime-editable: changing it
+requires rebuilding the worker pool, so it takes a restart.
+
+## Format presets
+
+| Preset | yt-dlp selector | Needs ffmpeg |
+|---|---|---|
+| Best (video + audio) | `bv*+ba/b` | To merge — otherwise falls back to pre-merged |
+| 1080p | `bv*[height<=?1080]+ba/b[height<=?1080]/bv*+ba/b` | Same |
+| 720p | `bv*[height<=?720]+ba/b[height<=?720]/bv*+ba/b` | Same |
+| Audio (MP3) | `ba/b` + `FFmpegExtractAudio` | **Yes** |
+| Audio (M4A) | `ba[ext=m4a]/ba/b` + `FFmpegExtractAudio` | **Yes** |
+
+The `<=?` comparisons are lenient: formats that do not report a height are kept
+rather than filtered out, which avoids spurious "Requested format is not
+available" errors on sites with unusual metadata.
+
+## Authenticated sites
+
+Some sites need a logged-in session. Export cookies with a browser extension
+that writes Netscape format, then:
+
+```sh
+SAVEME_COOKIES_FILE=~/cookies.txt uv run saveme
+```
+
+**A cookies file grants access to your account.** Keep it out of version control
+and treat it like a password.
+
+`SAVEME_COOKIES_FROM_BROWSER=firefox` reads cookies directly from a browser
+profile. Recent Chrome versions use App-Bound Encryption, which blocks this on
+every platform — use a cookies file if it fails.
+
+## Keeping yt-dlp current
+
+Sites break extractors constantly. **If a URL that used to work stops working,
+do this first:**
+
+```sh
+uv lock --upgrade-package yt-dlp && uv sync
+```
+
+The dependency has a floor but no upper bound on purpose — yt-dlp's calendar
+versioning carries no breaking-change semantics, and a cap would just make the
+app rot.
+
+## Security notes
+
+saveme has **no authentication**. Anything that can reach the port can queue
+downloads and write files.
+
+- It binds `127.0.0.1` by default. Do not expose it to a network you don't
+  control. If you set a non-loopback host, it logs a warning.
+- **Origin checks** reject cross-origin state-changing requests, so a website
+  you happen to visit cannot drive your local instance.
+- **Host header allowlist** blocks DNS rebinding, which an Origin check alone
+  does not stop.
+- **The download-directory jail** (`SAVEME_DOWNLOAD_ROOT`) means the UI cannot
+  be tricked into writing to `~/.ssh` or `~/.config/autostart`. Widen it only
+  deliberately.
+- Downloaded filenames come from remote metadata, so the final path is verified
+  to be inside the download directory before a job reports success.
+
+There is no disk-space guard: a 500-entry playlist of 4K video will fill a
+drive. `SAVEME_PLAYLIST_ENTRY_LIMIT` is the only backstop.
+
+## Legal
+
+Download only what you have the right to download, and respect each site's terms
+of service.
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| Quality capped at 720p/360p | ffmpeg missing — the banner at the top of the UI says so |
+| "Requested format is not available" | Try the Best preset; the site may not offer your cap |
+| "Sign in to confirm you're not a bot" | Needs cookies — see Authenticated sites |
+| Playlist extraction is slow | Large channel; lower `SAVEME_PLAYLIST_ENTRY_LIMIT` |
+| Downloads stuck at 100% | ffmpeg is merging or converting; the status shows which |
+| Job list empty after restart | Jobs are in-memory only; the files on disk are unaffected |
+
+## Development
+
+```sh
+uv sync --dev
+uv run pytest              # offline suite
+uv run pytest -m network   # hits the real internet; run after a yt-dlp bump
+uv run ruff check
+```
+
+Architecture: `extractor.py` normalizes yt-dlp's info dicts into the Pydantic
+models in `models.py`; `jobs.py` owns job state behind a lock and a dedicated
+thread pool; `downloader.py` is the blocking download body that runs on those
+worker threads and reports progress through yt-dlp's hooks; `api.py` exposes it
+all and `static/` is a no-build-step vanilla frontend that polls `/api/jobs`.
+
+Jobs are in-memory only — they do not survive a restart. The downloaded files
+do, and yt-dlp resumes partial downloads, so re-queueing is cheap.
+
+### Docker
+
+Not provided, on purpose. The app's whole job is writing files to a directory on
+*your* machine; in a container that needs `-v ~/Downloads/saveme:/downloads`,
+`--user $(id -u):$(id -g)` to avoid root-owned files, and
+`-p 127.0.0.1:8765:8765` to keep the loopback binding — three ways to get
+permission problems in exchange for one benefit (preinstalled ffmpeg). `uv sync`
+already gives you a reproducible environment.
+
+If you want one anyway:
+
+```dockerfile
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY src/ ./src/
+COPY README.md ./
+RUN uv sync --frozen --no-dev
+ENV SAVEME_HOST=0.0.0.0 SAVEME_DOWNLOAD_DIR=/downloads SAVEME_DOWNLOAD_ROOT=/downloads
+EXPOSE 8765
+CMD ["uv", "run", "saveme"]
+```
+
+`SAVEME_HOST=0.0.0.0` inside the container is only safe because you publish the
+port to `127.0.0.1` on the host. Publishing it to `0.0.0.0` exposes an
+unauthenticated service that writes files.

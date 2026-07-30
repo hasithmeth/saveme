@@ -1,0 +1,53 @@
+{
+  "id": "aqz-KE-bpKQ",
+  "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+  "webpage_url": "https://example.com/watch?v=aqz-KE-bpKQ",
+  "original_url": "https://example.com/watch?v=aqz-KE-bpKQ",
+  "uploader": "Blender Foundation",
+  "channel": "Blender",
+  "duration": 635.0,
+  "duration_string": "10:35",
+  "extractor_key": "Generic",
+  "extractor": "generic",
+  "live_status": "not_live",
+  "thumbnails": [
+    {"url": "https://example.com/thumb/default.jpg", "preference": -10, "width": 120},
+    {"url": "https://example.com/thumb/maxres.jpg", "preference": 0, "width": 1920}
+  ],
+  "formats": [
+    {
+      "format_id": "137",
+      "ext": "mp4",
+      "width": 1920,
+      "height": 1080,
+      "fps": 60.0,
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "filesize": 384729107,
+      "tbr": 4850.2
+    },
+    {
+      "format_id": "140",
+      "ext": "m4a",
+      "resolution": "audio only",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "filesize_approx": 10285739,
+      "tbr": 129.5
+    },
+    {
+      "format_id": "18",
+      "ext": "mp4",
+      "resolution": "640x360",
+      "vcodec": "avc1.42001E",
+      "acodec": "mp4a.40.2",
+      "filesize": 61285739,
+      "tbr": 611.0
+    },
+    {
+      "format_id": "137",
+      "ext": "mp4",
+      "note": "duplicate id, must be deduped"
+    }
+  ]
+}
