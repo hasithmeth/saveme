@@ -10,7 +10,12 @@ from saveme.config import Settings
 from saveme.errors import FFmpegRequiredError, JobConflictError, JobNotFoundError
 from saveme.formats import FormatPreset
 from saveme.jobs import TERMINAL, Job, JobManager, JobStatus
+from saveme.models import DownloadItem
 from saveme.system import FFmpegInfo
+
+
+def item(url: str, **kwargs) -> DownloadItem:
+    return DownloadItem(url=url, **kwargs)
 
 
 def make_manager(settings: Settings, runner, ffmpeg: FFmpegInfo | None = None) -> JobManager:
@@ -60,7 +65,7 @@ def test_full_lifecycle(settings: Settings, progress_events: dict) -> None:
         settings,
         replaying_runner(progress_events["merge_two_streams"], pp=progress_events["postprocess"]),
     )
-    views, batch = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, batch = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert batch is None
     assert views[0].status == "pending"
@@ -86,14 +91,14 @@ def test_percent_from_total_bytes(settings: Settings, progress_events: dict) -> 
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
     assert seen == [0.0, 45.0, 100.0]
 
 
 def test_percent_from_estimate_is_flagged(settings: Settings, progress_events: dict) -> None:
     manager = make_manager(settings, replaying_runner(progress_events["estimate_only"]))
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert wait_for(lambda: manager.snapshot(job_id).status == "completed")
     # A jumpy bar is fine as long as the UI can label it as an estimate.
@@ -116,7 +121,7 @@ def test_missing_total_does_not_divide_by_zero(
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
     assert percents == [0.0]
 
@@ -138,7 +143,7 @@ def test_two_finished_events_do_not_complete_the_job(
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
     # 5 downloading + 2 finished events; `finished` must leave the status alone
     # rather than advancing it, so every observation is still "downloading".
@@ -160,7 +165,7 @@ def test_phase_is_labelled_from_codecs(settings: Settings, progress_events: dict
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
     assert "video" in phases and "audio" in phases
 
@@ -181,7 +186,7 @@ def test_postprocessing_state_is_visible(settings: Settings, progress_events: di
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
     assert seen[0] == ("postprocessing", "Merger")
     assert seen[1] == ("postprocessing", None)
@@ -189,7 +194,7 @@ def test_postprocessing_state_is_visible(settings: Settings, progress_events: di
 
 def test_failure_records_error_and_finish_time(settings: Settings) -> None:
     manager = make_manager(settings, replaying_runner([], final=JobStatus.FAILED))
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert wait_for(lambda: manager.snapshot(job_id).status == "failed")
     snap = manager.snapshot(job_id)
@@ -211,9 +216,9 @@ def test_cancel_while_pending_never_starts_the_worker(settings: Settings) -> Non
 
     settings.max_concurrent_downloads = 1
     manager = make_manager(settings, blocking)
-    first, _ = manager.enqueue(["https://example.com/a"], preset=FormatPreset.BEST)
+    first, _ = manager.enqueue([item("https://example.com/a")], preset=FormatPreset.BEST)
     assert started.wait(2)
-    second, _ = manager.enqueue(["https://example.com/b"], preset=FormatPreset.BEST)
+    second, _ = manager.enqueue([item("https://example.com/b")], preset=FormatPreset.BEST)
 
     view = manager.cancel(second[0].id)
     assert view.status == "cancelled"
@@ -248,7 +253,7 @@ def test_cancel_while_downloading_aborts_via_hook(settings: Settings) -> None:
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert in_download.wait(2)
     manager.cancel(job_id)
@@ -268,7 +273,7 @@ def test_cancel_during_postprocessing_is_refused(settings: Settings) -> None:
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert reached.wait(2)
     with pytest.raises(JobConflictError, match="postprocessing"):
         manager.cancel(views[0].id)
@@ -277,7 +282,7 @@ def test_cancel_during_postprocessing_is_refused(settings: Settings) -> None:
 
 def test_cancel_terminal_job_conflicts(settings: Settings) -> None:
     manager = make_manager(settings, replaying_runner([]))
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert wait_for(lambda: manager.snapshot(job_id).status == "completed")
     with pytest.raises(JobConflictError):
@@ -290,18 +295,21 @@ def test_partial_cleanup_only_touches_this_jobs_files(
     from saveme.downloader import DownloadRunner
 
     settings.download_dir.mkdir(parents=True, exist_ok=True)
-    settings.temp_dir.mkdir(parents=True, exist_ok=True)
-    mine = settings.temp_dir / "target.mp4.part"
-    theirs = settings.temp_dir / "someone-else.mp4.part"
-    mine.write_bytes(b"x")
-    theirs.write_bytes(b"y")
+    mine = settings.download_dir / "target.mp4.part"
+    fragment = settings.download_dir / "target.mp4.part-Frag3"
+    theirs = settings.download_dir / "someone-else.mp4.part"
+    finished = settings.download_dir / "target.mp4"
+    for f in (mine, fragment, theirs, finished):
+        f.write_bytes(b"x")
 
     job = Job(id="j1", url="https://example.com/v", preset=FormatPreset.BEST)
     job.filename = "target.mp4"
     DownloadRunner(settings)._cleanup_partials(job)
 
     assert not mine.exists()
+    assert not fragment.exists(), "fragment files belong to this job too"
     assert theirs.exists(), "concurrent jobs keep fragments in the same directory"
+    assert finished.exists(), "cleanup must never touch a completed file"
 
 
 # -- state machine invariants ---------------------------------------------
@@ -309,7 +317,7 @@ def test_partial_cleanup_only_touches_this_jobs_files(
 
 def test_terminal_state_is_final(settings: Settings) -> None:
     manager = make_manager(settings, replaying_runner([]))
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert wait_for(lambda: manager.snapshot(job_id).status == "completed")
     before = manager.snapshot(job_id)
@@ -340,7 +348,7 @@ def test_remove_requires_terminal(settings: Settings) -> None:
         manager.finish(job.id, JobStatus.COMPLETED)
 
     manager = make_manager(settings, runner)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert started.wait(2)
     with pytest.raises(JobConflictError):
         manager.remove(views[0].id)
@@ -372,7 +380,8 @@ def test_concurrency_limit_is_respected(settings: Settings) -> None:
 
     manager = make_manager(settings, runner)
     views, batch = manager.enqueue(
-        [f"https://example.com/{i}" for i in range(5)], preset=FormatPreset.BEST
+        [item(f"https://example.com/{i}") for i in range(5)],
+        preset=FormatPreset.BEST,
     )
     assert batch is not None
     assert all(v.batch_id == batch for v in views)
@@ -431,7 +440,7 @@ def test_audio_presets_rejected_without_ffmpeg(
 ) -> None:
     manager = make_manager(settings, replaying_runner([]), ffmpeg=ffmpeg_missing)
     with pytest.raises(FFmpegRequiredError):
-        manager.enqueue(["https://example.com/v"], preset=preset)
+        manager.enqueue([item("https://example.com/v")], preset=preset)
 
 
 def test_video_preset_warns_but_proceeds_without_ffmpeg(
@@ -439,7 +448,7 @@ def test_video_preset_warns_but_proceeds_without_ffmpeg(
 ) -> None:
     """Refusing video downloads outright would be user-hostile; degrade instead."""
     manager = make_manager(settings, replaying_runner([]), ffmpeg=ffmpeg_missing)
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert any("ffmpeg" in w for w in views[0].warnings)
 
 
@@ -448,7 +457,7 @@ def test_video_preset_warns_but_proceeds_without_ffmpeg(
 
 def test_since_version_returns_only_changed_jobs(settings: Settings) -> None:
     manager = make_manager(settings, replaying_runner([]))
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     job_id = views[0].id
     assert wait_for(lambda: manager.snapshot(job_id).status == "completed")
 
@@ -456,7 +465,7 @@ def test_since_version_returns_only_changed_jobs(settings: Settings) -> None:
     fresh, _, _, _ = manager.list_jobs(since_version=max_version)
     assert fresh == []
 
-    manager.enqueue(["https://example.com/w"], preset=FormatPreset.BEST)
+    manager.enqueue([item("https://example.com/w")], preset=FormatPreset.BEST)
     fresh, _, _, _ = manager.list_jobs(since_version=max_version)
     assert len(fresh) == 1
 
@@ -472,14 +481,14 @@ def test_clear_completed_leaves_active_jobs(settings: Settings) -> None:
 
     settings.max_concurrent_downloads = 1
     manager = make_manager(settings, runner)
-    done, _ = manager.enqueue(["https://example.com/a"], preset=FormatPreset.BEST)
+    done, _ = manager.enqueue([item("https://example.com/a")], preset=FormatPreset.BEST)
     assert started.wait(2)
     release.set()
     assert wait_for(lambda: manager.snapshot(done[0].id).status == "completed")
 
     started.clear()
     release.clear()
-    active, _ = manager.enqueue(["https://example.com/b"], preset=FormatPreset.BEST)
+    active, _ = manager.enqueue([item("https://example.com/b")], preset=FormatPreset.BEST)
     assert started.wait(2)
 
     assert manager.clear_completed() == 1
@@ -491,7 +500,7 @@ def test_clear_completed_leaves_active_jobs(settings: Settings) -> None:
 def test_prune_drops_only_old_terminal_jobs(settings: Settings) -> None:
     settings.job_retention_hours = 0.0001
     manager = make_manager(settings, replaying_runner([]))
-    views, _ = manager.enqueue(["https://example.com/v"], preset=FormatPreset.BEST)
+    views, _ = manager.enqueue([item("https://example.com/v")], preset=FormatPreset.BEST)
     assert wait_for(lambda: manager.snapshot(views[0].id).status == "completed")
     time.sleep(0.5)
     assert manager.prune() == 1
@@ -501,3 +510,63 @@ def test_prune_drops_only_old_terminal_jobs(settings: Settings) -> None:
 def test_terminal_set_matches_enum() -> None:
     assert {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED} == TERMINAL
     assert JobStatus.DOWNLOADING not in TERMINAL
+
+
+# -- playlist entry selection ---------------------------------------------
+
+
+def test_playlist_index_selects_a_single_entry(settings: Settings) -> None:
+    """Many extractors report the containing page as the URL of *every* entry.
+    Without playlist_items each job would re-download the whole page, and
+    concurrent jobs would race on the same output files."""
+    from saveme.downloader import DownloadRunner
+
+    manager = make_manager(settings, lambda job, mgr: None)
+    views, _ = manager.enqueue(
+        [
+            DownloadItem(url="https://example.com/page", title="One", playlist_index=1),
+            DownloadItem(url="https://example.com/page", title="Two", playlist_index=2),
+        ],
+        preset=FormatPreset.BEST,
+        playlist_title="Gallery",
+    )
+    runner = DownloadRunner(settings, manager.ffmpeg)
+    opts = [runner.build_opts(manager.get_job(v.id), manager) for v in views]
+
+    assert [o["playlist_items"] for o in opts] == ["1", "2"]
+    assert all(o["noplaylist"] is False for o in opts)
+    # The playlist template must be in play so entries land in a subfolder.
+    assert all("playlist_index" in o["outtmpl"]["default"] for o in opts)
+
+
+def test_single_video_keeps_noplaylist(settings: Settings) -> None:
+    from saveme.downloader import DownloadRunner
+
+    manager = make_manager(settings, lambda job, mgr: None)
+    views, _ = manager.enqueue(
+        [item("https://example.com/v")], preset=FormatPreset.BEST
+    )
+    opts = DownloadRunner(settings, manager.ffmpeg).build_opts(
+        manager.get_job(views[0].id), manager
+    )
+    assert opts["noplaylist"] is True
+    assert "playlist_items" not in opts
+    assert "playlist_index" not in opts["outtmpl"]["default"]
+
+
+def test_output_path_found_inside_a_playlist_result(settings: Settings) -> None:
+    """With playlist_items, yt-dlp returns a playlist-shaped dict and
+    requested_downloads lives on the entry, not the top level."""
+    from saveme.downloader import DownloadRunner
+
+    runner = DownloadRunner(settings)
+    nested = {
+        "_type": "playlist",
+        "title": "Gallery",
+        "entries": [{"requested_downloads": [{"filepath": "/dl/Gallery/001 - One.mp4"}]}],
+    }
+    assert runner._resolve_output(nested) == "/dl/Gallery/001 - One.mp4"
+
+    flat = {"requested_downloads": [{"filepath": "/dl/single.mp4"}]}
+    assert runner._resolve_output(flat) == "/dl/single.mp4"
+    assert runner._resolve_output({"_type": "playlist", "entries": []}) is None

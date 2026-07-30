@@ -37,6 +37,7 @@ class VideoInfo(BaseModel):
     extractor: str | None = None
     live_status: str | None = None
     is_flat: bool = False
+    playlist_index: int | None = None
     formats: list[FormatSummary] | None = None
 
 
@@ -102,6 +103,7 @@ class JobView(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     postprocessor: str | None = None
     batch_id: str | None = None
+    playlist_index: int | None = None
     cancelling: bool = False
     created_at: datetime
     started_at: datetime | None = None
@@ -109,14 +111,27 @@ class JobView(BaseModel):
     version: int = 0
 
 
+class DownloadItem(BaseModel):
+    url: str
+    title: str | None = Field(
+        default=None, description="Shown on the job immediately, before extraction resolves."
+    )
+    playlist_index: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "1-based position within the playlist. Required to disambiguate "
+            "entries that share a URL — many extractors report the containing "
+            "page as the URL of every entry, so without an index each job would "
+            "download the whole page again."
+        ),
+    )
+
+
 class DownloadRequest(BaseModel):
-    urls: Annotated[list[str], Field(min_length=1, max_length=500)]
+    items: Annotated[list[DownloadItem], Field(min_length=1, max_length=500)]
     preset: FormatPreset | None = None
     playlist_title: str | None = None
-    titles: dict[str, str] | None = Field(
-        default=None,
-        description="Optional url -> title map so queued jobs show a name immediately.",
-    )
 
 
 class EnqueueResponse(BaseModel):

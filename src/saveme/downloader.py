@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import glob
 import logging
 import os
 from pathlib import Path
@@ -100,60 +101,82 @@ class DownloadRunner:
     def build_opts(self, job: Job, manager: JobManager) -> dict[str, Any]:
         ffmpeg_ok = bool(self.ffmpeg and self.ffmpeg.available)
         download_dir = self.settings.download_dir
-        temp_dir = self.settings.temp_dir
-        in_playlist = bool(job.playlist_title)
+        in_playlist = job.playlist_index is not None or bool(job.playlist_title)
 
         opts = base_opts(self.settings, self.ffmpeg)
         opts.update(preset_opts(job.preset, ffmpeg_available=ffmpeg_ok))
-        opts.update(
-            output_opts(str(download_dir), str(temp_dir), in_playlist=in_playlist)
-        )
+        opts.update(output_opts(str(download_dir), in_playlist=in_playlist))
         opts.update(
             {
-                "noplaylist": True,
                 "progress_hooks": [self._progress_hook(job, manager)],
                 "postprocessor_hooks": [self._postprocessor_hook(job, manager)],
                 "concurrent_fragment_downloads": self.settings.concurrent_fragment_downloads,
             }
         )
-        if in_playlist:
-            # The template reads playlist_title from the info dict; a single-URL
-            # download has none, so inject it as the subfolder name.
-            opts["outtmpl"] = {"default": opts["outtmpl"]["default"]}
+
+        if job.playlist_index is not None:
+            # Select exactly one entry. Many extractors (the generic one
+            # especially) report the containing page as the URL of every entry,
+            # so without this each job would re-download the whole page and the
+            # concurrent jobs would race on the same output files.
+            opts["playlist_items"] = str(job.playlist_index)
+            opts["noplaylist"] = False
+        else:
+            opts["noplaylist"] = True
         return opts
 
     # -- cleanup -----------------------------------------------------------
 
+    PARTIAL_SUFFIXES = (".part", ".ytdl")
+
     def _cleanup_partials(self, job: Job) -> None:
         """Delete only this job's partial files.
 
-        Never glob the temp directory: concurrent jobs keep their fragments
-        there too.
+        Never glob for every `.part` in the directory: concurrent jobs keep
+        their own fragments right beside these.
         """
-        temp_dir = self.settings.temp_dir
-        if not job.filename or not temp_dir.is_dir():
+        home = self.settings.download_dir
+        if not job.filename or not home.is_dir():
             return
         stem = Path(job.filename).name
-        for candidate in temp_dir.iterdir():
-            if not candidate.name.startswith(stem):
+        for candidate in home.rglob(f"{glob.escape(stem)}*"):
+            if not candidate.is_file():
+                continue
+            name = candidate.name
+            # ".part-Frag12" is what the fragment downloader leaves behind.
+            if not name.endswith(self.PARTIAL_SUFFIXES) and ".part-" not in name:
                 continue
             try:
-                if candidate.is_file():
-                    candidate.unlink()
+                candidate.unlink()
             except OSError as exc:
                 # Windows refuses to delete a file whose handle yt-dlp or
                 # ffmpeg has not released yet. Cleanup must never fail a cancel.
                 log.debug("could not remove %s: %s", candidate, exc)
 
     def _resolve_output(self, info: dict[str, Any]) -> str | None:
-        downloads = info.get("requested_downloads")
-        if isinstance(downloads, list) and downloads:
-            first = downloads[0]
-            if isinstance(first, dict):
-                path = first.get("filepath") or first.get("_filename")
-                if path:
-                    return str(path)
-        return info.get("filepath") or info.get("_filename")
+        """Find the written file.
+
+        When a single entry is selected with `playlist_items`, yt-dlp still
+        returns a playlist-shaped result and `requested_downloads` lives on the
+        entry, not the top level — so descend before giving up.
+        """
+        candidates: list[dict[str, Any]] = [info]
+        entries = info.get("entries")
+        if isinstance(entries, list):
+            candidates.extend(e for e in entries if isinstance(e, dict))
+
+        for candidate in candidates:
+            downloads = candidate.get("requested_downloads")
+            if isinstance(downloads, list) and downloads:
+                first = downloads[0]
+                if isinstance(first, dict):
+                    path = first.get("filepath") or first.get("_filename")
+                    if path:
+                        return str(path)
+            path = candidate.get("filepath") or candidate.get("_filename")
+            if path:
+                return str(path)
+        return None
 
     # -- entry point -------------------------------------------------------
 

@@ -51,7 +51,6 @@ def create_app(config: ConfigState | None = None) -> FastAPI:
 
         resolved = validate_download_dir(settings.download_dir, root=settings.download_root)
         settings.download_dir = resolved
-        settings.temp_dir.mkdir(parents=True, exist_ok=True)
         log.info("downloads -> %s", resolved)
 
         app.state.ffmpeg = detect_ffmpeg(settings)

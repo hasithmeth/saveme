@@ -121,7 +121,8 @@ async def test_enqueue_returns_202_and_jobs(client: AsyncClient) -> None:
     stub_jobs(client)
     response = await client.post(
         "/api/download",
-        json={"urls": ["https://example.com/a", "https://example.com/b"], "preset": "720p"},
+        json={"items": [{"url": "https://example.com/a"}, {"url": "https://example.com/b"}],
+              "preset": "720p"},
     )
     assert response.status_code == 202
     body = response.json()
@@ -133,25 +134,25 @@ async def test_enqueue_returns_202_and_jobs(client: AsyncClient) -> None:
 async def test_single_download_has_no_batch_id(client: AsyncClient) -> None:
     stub_jobs(client)
     body = (
-        await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+        await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     ).json()
     assert body["batch_id"] is None
 
 
 async def test_enqueue_rejects_bad_url(client: AsyncClient) -> None:
-    response = await client.post("/api/download", json={"urls": ["file:///etc/shadow"]})
+    response = await client.post("/api/download", json={"items": [{"url": "file:///etc/shadow"}]})
     assert response.status_code == 400
     assert response.json()["code"] == "invalid_url"
 
 
 async def test_enqueue_rejects_empty_list(client: AsyncClient) -> None:
-    assert (await client.post("/api/download", json={"urls": []})).status_code == 422
+    assert (await client.post("/api/download", json={"items": []})).status_code == 422
 
 
 @pytest.mark.parametrize("preset", ["audio-mp3", "audio-m4a"])
 async def test_audio_preset_requires_ffmpeg(client_no_ffmpeg: AsyncClient, preset: str) -> None:
     response = await client_no_ffmpeg.post(
-        "/api/download", json={"urls": ["https://example.com/a"], "preset": preset}
+        "/api/download", json={"items": [{"url": "https://example.com/a"}], "preset": preset}
     )
     assert response.status_code == 400
     assert response.json()["code"] == "ffmpeg_required"
@@ -160,7 +161,7 @@ async def test_audio_preset_requires_ffmpeg(client_no_ffmpeg: AsyncClient, prese
 async def test_video_preset_allowed_without_ffmpeg(client_no_ffmpeg: AsyncClient) -> None:
     stub_jobs(client_no_ffmpeg)
     response = await client_no_ffmpeg.post(
-        "/api/download", json={"urls": ["https://example.com/a"], "preset": "best"}
+        "/api/download", json={"items": [{"url": "https://example.com/a"}], "preset": "best"}
     )
     assert response.status_code == 202
     assert any("ffmpeg" in w for w in response.json()["jobs"][0]["warnings"])
@@ -171,14 +172,14 @@ async def test_video_preset_allowed_without_ffmpeg(client_no_ffmpeg: AsyncClient
 
 async def test_since_version_delta(client: AsyncClient) -> None:
     stub_jobs(client)
-    await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+    await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     first = (await client.get("/api/jobs")).json()
     cursor = first["max_version"]
 
     unchanged = (await client.get("/api/jobs", params={"since_version": cursor})).json()
     assert unchanged["jobs"] == []
 
-    await client.post("/api/download", json={"urls": ["https://example.com/b"]})
+    await client.post("/api/download", json={"items": [{"url": "https://example.com/b"}]})
     delta = (await client.get("/api/jobs", params={"since_version": cursor})).json()
     assert len(delta["jobs"]) == 1
     assert delta["max_version"] > cursor
@@ -186,7 +187,7 @@ async def test_since_version_delta(client: AsyncClient) -> None:
 
 async def test_status_filter(client: AsyncClient) -> None:
     stub_jobs(client)
-    await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+    await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     body = (await client.get("/api/jobs", params={"status": "completed"})).json()
     assert body["total_count"] == 1
     assert all(j["status"] == "completed" for j in body["jobs"])
@@ -197,7 +198,7 @@ async def test_status_filter(client: AsyncClient) -> None:
 async def test_get_and_delete_job(client: AsyncClient) -> None:
     stub_jobs(client)
     job = (
-        await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+        await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     ).json()["jobs"][0]
 
     detail = await client.get(f"/api/jobs/{job['id']}")
@@ -216,7 +217,7 @@ async def test_unknown_job_is_404(client: AsyncClient) -> None:
 async def test_cancel_terminal_job_is_409(client: AsyncClient) -> None:
     stub_jobs(client)
     job = (
-        await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+        await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     ).json()["jobs"][0]
     response = await client.post(f"/api/jobs/{job['id']}/cancel")
     assert response.status_code == 409
@@ -225,7 +226,7 @@ async def test_cancel_terminal_job_is_409(client: AsyncClient) -> None:
 
 async def test_clear_completed(client: AsyncClient) -> None:
     stub_jobs(client)
-    await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+    await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     body = (await client.post("/api/jobs/clear-completed")).json()
     assert body["removed"] == 1
     assert (await client.get("/api/jobs")).json()["jobs"] == []
@@ -291,7 +292,7 @@ async def test_update_rejected_while_downloads_active(
         mgr.finish(job.id, JobStatus.COMPLETED)
 
     manager._runner = blocking
-    await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+    await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     assert started.wait(2)
     try:
         response = await client.put("/api/config", json={"download_dir": str(tmp_path / "new")})
@@ -311,6 +312,23 @@ async def test_reset_drops_the_overlay_value(client: AsyncClient) -> None:
     body = (await client.put("/api/config", json={"reset": ["default_preset"]})).json()
     assert body["default_preset"]["value"] == "best"
     assert body["default_preset"]["source"] == "default"
+
+
+async def test_reset_restores_the_environment_value_not_the_class_default(
+    client: AsyncClient, tmp_path: Path
+) -> None:
+    """The built-in default is ~/Downloads/saveme, which sits outside a custom
+    SAVEME_DOWNLOAD_ROOT -- resetting to it would 403 instead of working."""
+    original = (await client.get("/api/config")).json()["download_dir"]["value"]
+
+    await client.put("/api/config", json={"download_dir": str(tmp_path / "moved")})
+    assert (await client.get("/api/config")).json()["download_dir"]["source"] == "runtime"
+
+    response = await client.put("/api/config", json={"reset": ["download_dir"]})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["download_dir"]["value"] == original
+    assert body["download_dir"]["source"] in {"env", "default"}
 
 
 async def test_runtime_config_can_be_disabled(config_state: ConfigState, client_factory) -> None:
@@ -339,7 +357,7 @@ async def test_validate_path_endpoint(client: AsyncClient, tmp_path: Path) -> No
 async def test_cross_origin_write_is_blocked(client: AsyncClient) -> None:
     response = await client.post(
         "/api/download",
-        json={"urls": ["https://example.com/a"]},
+        json={"items": [{"url": "https://example.com/a"}]},
         headers={"Origin": "https://evil.example"},
     )
     assert response.status_code == 403
@@ -350,7 +368,7 @@ async def test_same_origin_write_is_allowed(client: AsyncClient) -> None:
     stub_jobs(client)
     response = await client.post(
         "/api/download",
-        json={"urls": ["https://example.com/a"]},
+        json={"items": [{"url": "https://example.com/a"}]},
         headers={"Origin": "http://127.0.0.1:8765"},
     )
     assert response.status_code == 202
@@ -360,7 +378,7 @@ async def test_localhost_origin_is_allowed(client: AsyncClient) -> None:
     stub_jobs(client)
     response = await client.post(
         "/api/download",
-        json={"urls": ["https://example.com/a"]},
+        json={"items": [{"url": "https://example.com/a"}]},
         headers={"Origin": "http://localhost:8765"},
     )
     assert response.status_code == 202
@@ -369,7 +387,7 @@ async def test_localhost_origin_is_allowed(client: AsyncClient) -> None:
 async def test_missing_origin_is_allowed(client: AsyncClient) -> None:
     """curl and the test suite send no Origin; browsers always do on writes."""
     stub_jobs(client)
-    response = await client.post("/api/download", json={"urls": ["https://example.com/a"]})
+    response = await client.post("/api/download", json={"items": [{"url": "https://example.com/a"}]})
     assert response.status_code == 202
 
 

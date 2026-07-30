@@ -1,1 +1,127 @@
-<h1>saveme</h1>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>saveme</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#11015;</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <h1>saveme</h1>
+    <div class="topbar-right">
+      <span id="health-pill" class="pill pill-unknown" title="Service status">checking&hellip;</span>
+      <button id="settings-toggle" class="ghost" aria-expanded="false">Settings</button>
+    </div>
+  </header>
+
+  <!-- Not dismissible while it applies: without ffmpeg, quality silently
+       degrades to pre-merged formats, so this is actionable, not noise. -->
+  <div id="ffmpeg-banner" class="banner hidden" role="alert">
+    <div class="banner-body">
+      <strong>ffmpeg not found.</strong>
+      <span>Video quality is limited to pre-merged formats (often 360p&ndash;720p),
+        and the audio-only presets are unavailable.</span>
+      <div class="banner-actions">
+        <code id="ffmpeg-hint"></code>
+        <button id="copy-hint" class="ghost small">Copy</button>
+        <button id="recheck-ffmpeg" class="ghost small">Re-check</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="settings-panel" class="panel hidden">
+    <h2>Settings</h2>
+    <label class="field">
+      <span class="field-label">
+        Download directory
+        <em id="dir-source" class="source-badge"></em>
+      </span>
+      <input type="text" id="download-dir" spellcheck="false" autocomplete="off">
+      <small id="dir-feedback" class="feedback"></small>
+    </label>
+    <div class="settings-actions">
+      <button id="save-settings" class="primary">Save</button>
+      <button id="reset-settings" class="ghost">Reset to environment default</button>
+    </div>
+    <dl class="readonly-settings">
+      <dt>Allowed root</dt><dd id="ro-root">&mdash;</dd>
+      <dt>Concurrent downloads</dt><dd id="ro-concurrency">&mdash;</dd>
+      <dt>yt-dlp</dt><dd id="ro-ytdlp">&mdash;</dd>
+    </dl>
+  </section>
+
+  <main>
+    <form id="extract-form" class="urlbar" autocomplete="off">
+      <input type="text" id="url-input" placeholder="Paste a video, playlist, or channel URL"
+             spellcheck="false" autofocus required>
+      <select id="preset-select" aria-label="Quality preset"></select>
+      <button type="submit" id="extract-button" class="primary">Extract</button>
+    </form>
+
+    <p id="extract-error" class="error hidden" role="alert"></p>
+
+    <section id="results" class="results" aria-live="polite"></section>
+  </main>
+
+  <section id="downloads" class="downloads hidden">
+    <header class="downloads-head">
+      <button id="downloads-toggle" class="ghost" aria-expanded="true">
+        <span id="downloads-title">Downloads</span>
+      </button>
+      <button id="clear-completed" class="ghost small">Clear completed</button>
+    </header>
+    <div id="job-list" class="job-list"></div>
+  </section>
+
+  <!-- Templates keep markup out of JS, which keeps titles on .textContent.
+       Remote titles through innerHTML would be a live XSS vector against a
+       page that can drive a local file-writing API. -->
+  <template id="tpl-playlist-head">
+    <div class="playlist-head">
+      <div>
+        <h2 class="playlist-title"></h2>
+        <p class="playlist-meta"></p>
+      </div>
+      <button class="primary download-all">Download all</button>
+    </div>
+  </template>
+
+  <template id="tpl-video">
+    <article class="video-card">
+      <div class="thumb"><img alt="" loading="lazy" hidden></div>
+      <div class="video-body">
+        <h3 class="video-title"></h3>
+        <p class="video-meta"></p>
+      </div>
+      <div class="video-action">
+        <button class="primary download-one">Download</button>
+        <span class="inline-status hidden"></span>
+      </div>
+    </article>
+  </template>
+
+  <template id="tpl-job">
+    <div class="job">
+      <div class="job-head">
+        <span class="job-title"></span>
+        <span class="job-chip"></span>
+      </div>
+      <div class="progress"><div class="progress-fill"></div></div>
+      <div class="job-foot">
+        <span class="job-stats"></span>
+        <span class="job-buttons">
+          <button class="ghost small job-copy hidden">Copy path</button>
+          <button class="ghost small job-retry hidden">Retry</button>
+          <button class="ghost small job-cancel">Cancel</button>
+          <button class="ghost small job-remove hidden">Remove</button>
+        </span>
+      </div>
+      <p class="job-error hidden"></p>
+    </div>
+  </template>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -264,11 +264,6 @@ def test_paths_are_expanded_and_resolved(tmp_path: Path) -> None:
     assert settings.download_dir == (tmp_path / "b").resolve()
 
 
-def test_temp_dir_lives_under_download_dir(tmp_path: Path) -> None:
-    settings = Settings(download_dir=tmp_path / "dl", download_root=tmp_path)
-    assert settings.temp_dir == settings.download_dir / settings.temp_subdir
-
-
 @pytest.mark.parametrize(
     ("host", "expected"), [("127.0.0.1", True), ("localhost", True), ("0.0.0.0", False)]
 )

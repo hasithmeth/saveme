@@ -236,3 +236,14 @@ def test_long_messages_are_truncated() -> None:
 
 def test_whitespace_is_collapsed() -> None:
     assert sanitize_message("a\n\n  b\tc", home=Path("/nope")) == "a b c"
+
+
+def test_playlist_entries_get_1_based_indices(playlist_flat_info: dict) -> None:
+    """The index is the only thing separating entries that share a URL."""
+    result = normalize(playlist_flat_info, entry_limit=500)
+    assert [e.playlist_index for e in result.playlist.entries] == [1, 2, 3]
+
+
+def test_indices_follow_the_flattened_order(channel_nested_info: dict) -> None:
+    result = normalize(channel_nested_info, entry_limit=500)
+    assert [e.playlist_index for e in result.playlist.entries] == [1, 2, 3]

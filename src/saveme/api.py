@@ -20,7 +20,7 @@ from .config import (
 )
 from .errors import ConfigError, JobConflictError
 from .extractor import Extractor
-from .formats import PRESET_LABELS, FormatPreset, requires_ffmpeg
+from .formats import PRESET_LABELS, requires_ffmpeg
 from .jobs import TERMINAL, JobManager
 from .models import (
     ClearedResponse,
@@ -133,13 +133,13 @@ async def enqueue(
 ) -> EnqueueResponse:
     from .extractor import validate_url
 
-    urls = [validate_url(u, settings) for u in payload.urls]
+    items = [
+        item.model_copy(update={"url": validate_url(item.url, settings)})
+        for item in payload.items
+    ]
     preset = payload.preset or settings.default_preset
     views, batch_id = jobs.enqueue(
-        urls,
-        preset=preset,
-        titles=payload.titles,
-        playlist_title=payload.playlist_title,
+        items, preset=preset, playlist_title=payload.playlist_title
     )
     return EnqueueResponse(jobs=views, batch_id=batch_id)
 
@@ -241,17 +241,17 @@ async def update_config(
         if field not in RUNTIME_EDITABLE:
             raise ConfigError(f"{field!r} is not a runtime-editable setting.", code="not_editable")
         overlay.pop(field, None)
+        # Restore the pre-overlay value, not the class default: with a custom
+        # SAVEME_DOWNLOAD_ROOT the built-in ~/Downloads/saveme is outside the
+        # jail, so resetting to it would fail with a confusing 403.
         if field == "download_dir":
-            settings.download_dir = validate_download_dir(
-                type(settings).model_fields["download_dir"].default,
-                root=settings.download_root,
+            resolved = validate_download_dir(
+                state.baseline.download_dir, root=settings.download_root
             )
-            state.sources["download_dir"] = "default"
+            settings.download_dir = resolved
         elif field == "default_preset":
-            settings.default_preset = FormatPreset(
-                type(settings).model_fields["default_preset"].default
-            )
-            state.sources["default_preset"] = "default"
+            settings.default_preset = state.baseline.default_preset
+        state.sources[field] = state.baseline_source(field)
 
     if payload.download_dir is not None:
         if jobs.active_count:
@@ -261,7 +261,6 @@ async def update_config(
                 "Finish or cancel the active downloads before changing the download directory."
             )
         resolved = validate_download_dir(payload.download_dir, root=settings.download_root)
-        (resolved / settings.temp_subdir).mkdir(parents=True, exist_ok=True)
         settings.download_dir = resolved
         overlay["download_dir"] = str(resolved)
         state.sources["download_dir"] = "runtime"

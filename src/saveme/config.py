@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     # storage
     download_dir: Path = Path("~/Downloads/saveme")
     download_root: Path = Path("~")
-    temp_subdir: str = ".incomplete"
 
     # behaviour
     max_concurrent_downloads: int = Field(default=2, ge=1, le=8)
@@ -77,10 +76,6 @@ class Settings(BaseSettings):
         if value is None:
             return None
         return value.expanduser().resolve()
-
-    @property
-    def temp_dir(self) -> Path:
-        return self.download_dir / self.temp_subdir
 
     @property
     def is_loopback(self) -> bool:
@@ -246,12 +241,30 @@ class ConfigState:
     anyone who had set SAVEME_DOWNLOAD_DIR.
     """
 
-    def __init__(self, settings: Settings, sources: dict[str, SourceName]) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        sources: dict[str, SourceName],
+        baseline: Settings | None = None,
+        env_fields: set[str] | None = None,
+    ) -> None:
         self.settings = settings
         self.sources = sources
+        # The settings as they were *before* the overlay was applied. "Reset to
+        # environment default" restores from here — not from the class defaults,
+        # which may point outside the configured download root entirely.
+        #
+        # Always a copy: PUT /api/config mutates `settings` in place, and a
+        # baseline aliasing that same object would track the change and make
+        # reset a silent no-op.
+        self.baseline = (baseline if baseline is not None else settings).model_copy(deep=True)
+        self.env_fields = env_fields or set()
 
     def source_of(self, field: str) -> SourceName:
         return self.sources.get(field, "default")
+
+    def baseline_source(self, field: str) -> SourceName:
+        return "env" if field in self.env_fields else "default"
 
 
 def build_config(**overrides: Any) -> ConfigState:
@@ -281,7 +294,8 @@ def build_config(**overrides: Any) -> ConfigState:
             sources[field] = "env"
         else:
             sources[field] = "default"
-    return ConfigState(settings, sources)
+    env_fields = env_fields | set(overrides)
+    return ConfigState(settings, sources, baseline=base, env_fields=env_fields)
 
 
 @lru_cache(maxsize=1)

@@ -105,7 +105,9 @@ def summarize_formats(formats: list[Any]) -> list[FormatSummary]:
     return summaries
 
 
-def normalize_video(raw: dict[str, Any], *, flat: bool) -> VideoInfo:
+def normalize_video(
+    raw: dict[str, Any], *, flat: bool, playlist_index: int | None = None
+) -> VideoInfo:
     """Assume nothing.
 
     Flat playlist entries frequently carry only id/title/url — no duration, no
@@ -124,6 +126,7 @@ def normalize_video(raw: dict[str, Any], *, flat: bool) -> VideoInfo:
         extractor=raw.get("extractor_key") or raw.get("ie_key") or raw.get("extractor"),
         live_status=raw.get("live_status"),
         is_flat=flat,
+        playlist_index=raw.get("playlist_index") or playlist_index,
         formats=None if flat or not formats else summarize_formats(formats),
     )
 
@@ -153,7 +156,12 @@ def normalize(raw: dict[str, Any], *, entry_limit: int) -> ExtractResponse:
         entries = _iter_entries(raw)
         truncated = len(entries) > entry_limit
         entries = entries[:entry_limit]
-        videos = [normalize_video(e, flat=e.get("_type") in FLAT_TYPES) for e in entries]
+        # 1-based, and assigned from the flattened order so it matches what the
+        # user sees. Entries that share a URL are only separable by this.
+        videos = [
+            normalize_video(e, flat=e.get("_type") in FLAT_TYPES, playlist_index=i)
+            for i, e in enumerate(entries, start=1)
+        ]
         playlist = PlaylistInfo(
             id=str(raw.get("id") or raw.get("webpage_url") or ""),
             title=str(raw.get("title") or raw.get("id") or "Playlist"),

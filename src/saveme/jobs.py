@@ -17,7 +17,7 @@ from typing import Any
 from .config import Settings
 from .errors import FFmpegRequiredError, JobConflictError, JobNotFoundError
 from .formats import FormatPreset, requires_ffmpeg
-from .models import JobView
+from .models import DownloadItem, JobView
 from .system import FFmpegInfo
 
 log = logging.getLogger(__name__)
@@ -66,6 +66,7 @@ class Job:
     postprocessor: str | None = None
     batch_id: str | None = None
     playlist_title: str | None = None
+    playlist_index: int | None = None
     created_at: datetime = field(default_factory=_now)
     started_at: datetime | None = None
     finished_at: datetime | None = None
@@ -97,6 +98,7 @@ class Job:
             warnings=list(self.warnings),
             postprocessor=self.postprocessor,
             batch_id=self.batch_id,
+            playlist_index=self.playlist_index,
             cancelling=self.cancel_event.is_set() and not self.is_terminal,
             created_at=self.created_at,
             started_at=self.started_at,
@@ -255,34 +257,34 @@ class JobManager:
 
     def enqueue(
         self,
-        urls: Iterable[str],
+        items: Iterable[DownloadItem],
         *,
         preset: FormatPreset,
-        titles: dict[str, str] | None = None,
         playlist_title: str | None = None,
     ) -> tuple[list[JobView], str | None]:
-        url_list = list(urls)
+        item_list = list(items)
         if requires_ffmpeg(preset) and not (self.ffmpeg and self.ffmpeg.available):
             hint = self.ffmpeg.install_hint if self.ffmpeg else "install ffmpeg"
             raise FFmpegRequiredError(
                 f"The {preset.value} preset needs ffmpeg to convert audio. Install it: {hint}",
             )
 
-        batch_id = uuid.uuid4().hex[:12] if len(url_list) > 1 else None
+        batch_id = uuid.uuid4().hex[:12] if len(item_list) > 1 else None
         views: list[JobView] = []
 
         video_degraded = not requires_ffmpeg(preset) and not (
             self.ffmpeg and self.ffmpeg.available
         )
 
-        for url in url_list:
+        for item in item_list:
             job = Job(
                 id=uuid.uuid4().hex[:12],
-                url=url,
+                url=item.url,
                 preset=preset,
-                title=(titles or {}).get(url),
+                title=item.title,
                 batch_id=batch_id,
                 playlist_title=playlist_title,
+                playlist_index=item.playlist_index,
             )
             if video_degraded:
                 job.warnings.append(

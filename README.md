@@ -71,7 +71,6 @@ Every setting is an environment variable prefixed `SAVEME_`, readable from a
 | `SAVEME_PORT` | `8765` | Port. |
 | `SAVEME_DOWNLOAD_DIR` | `~/Downloads/saveme` | Where files are saved. |
 | `SAVEME_DOWNLOAD_ROOT` | `~` | Jail: the download directory must live under this. |
-| `SAVEME_TEMP_SUBDIR` | `.incomplete` | Subfolder for `.part` files. |
 | `SAVEME_MAX_CONCURRENT_DOWNLOADS` | `2` | Parallel downloads (1–8). |
 | `SAVEME_DEFAULT_PRESET` | `best` | Default quality preset. |
 | `SAVEME_PLAYLIST_ENTRY_LIMIT` | `500` | Max entries listed from a playlist. |
@@ -183,6 +182,8 @@ of service.
 | Playlist extraction is slow | Large channel; lower `SAVEME_PLAYLIST_ENTRY_LIMIT` |
 | Downloads stuck at 100% | ffmpeg is merging or converting; the status shows which |
 | Job list empty after restart | Jobs are in-memory only; the files on disk are unaffected |
+| `.part` files in the download folder | An interrupted download; re-queueing the same URL resumes it |
+| A playlist entry downloads the wrong video | The entry list is stale — re-extract so indices match |
 
 ## Development
 
@@ -194,7 +195,9 @@ uv run ruff check
 ```
 
 Architecture: `extractor.py` normalizes yt-dlp's info dicts into the Pydantic
-models in `models.py`; `jobs.py` owns job state behind a lock and a dedicated
+models in `models.py` (each playlist entry carries a 1-based `playlist_index`,
+because many extractors report the containing page as the URL of *every* entry
+and the index is the only thing that identifies which one to fetch); `jobs.py` owns job state behind a lock and a dedicated
 thread pool; `downloader.py` is the blocking download body that runs on those
 worker threads and reports progress through yt-dlp's hooks; `api.py` exposes it
 all and `static/` is a no-build-step vanilla frontend that polls `/api/jobs`.

@@ -1,0 +1,366 @@
+:root {
+  --bg: #0f1115;
+  --surface: #171a21;
+  --surface-2: #1e222b;
+  --border: #2a2f3a;
+  --text: #e6e8ee;
+  --muted: #9aa3b2;
+  --accent: #4f8cff;
+  --accent-hover: #6aa0ff;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --error: #f85149;
+  --radius: 8px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --border: #d8dce3;
+    --text: #1a1d23;
+    --muted: #5c6470;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --ok: #1a7f37;
+    --warn: #9a6700;
+    --error: #cf222e;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0 0 260px;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.hidden { display: none !important; }
+
+/* -- top bar ------------------------------------------------------------ */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+
+.pill {
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.pill-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.pill-degraded { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.pill-down { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+
+/* -- buttons ------------------------------------------------------------ */
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  padding: 8px 14px;
+  transition: background-color .12s, border-color .12s, opacity .12s;
+}
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+.primary { background: var(--accent); color: #fff; }
+.primary:hover:not(:disabled) { background: var(--accent-hover); }
+
+.ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+.ghost:hover:not(:disabled) { background: var(--surface-2); }
+
+.small { padding: 4px 9px; font-size: 12px; }
+
+/* -- banner ------------------------------------------------------------- */
+
+.banner {
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  padding: 12px 20px;
+}
+.banner-body { max-width: 900px; margin: 0 auto; display: grid; gap: 8px; }
+.banner-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.banner code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+/* -- settings ----------------------------------------------------------- */
+
+.panel {
+  max-width: 900px;
+  margin: 16px auto 0;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.panel h2 { margin: 0 0 14px; font-size: 15px; }
+
+.field { display: grid; gap: 6px; }
+.field-label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+
+.source-badge {
+  font-style: normal;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+input[type="text"], select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 9px 11px;
+  width: 100%;
+}
+input[type="text"]:focus, select:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -1px;
+}
+
+.feedback { font-size: 12px; min-height: 16px; color: var(--muted); }
+.feedback.ok { color: var(--ok); }
+.feedback.bad { color: var(--error); }
+
+.settings-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+.readonly-settings {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.readonly-settings dt { color: var(--muted); }
+.readonly-settings dd { margin: 0; word-break: break-all; }
+
+/* -- url bar ------------------------------------------------------------ */
+
+main { max-width: 900px; margin: 0 auto; padding: 20px; }
+
+.urlbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.urlbar #url-input { flex: 1 1 320px; }
+.urlbar select { width: auto; flex: 0 0 auto; }
+
+.error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--error) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+  color: var(--text);
+}
+
+/* -- results ------------------------------------------------------------ */
+
+.results { margin-top: 20px; display: grid; gap: 10px; }
+
+.playlist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  flex-wrap: wrap;
+}
+.playlist-title { margin: 0; font-size: 16px; }
+.playlist-meta { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+
+.video-card {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Placeholder rather than a guessed thumbnail URL: synthesizing one is
+   YouTube-only and would leak the user's IP to Google for other sites. */
+.thumb {
+  width: 120px;
+  aspect-ratio: 16 / 9;
+  border-radius: 5px;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, var(--surface-2) 0%, var(--border) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Author `display: block` outranks the UA sheet's [hidden] rule, so without
+   this an unset img renders as a broken-image glyph over the placeholder. */
+.thumb img[hidden] { display: none; }
+
+.video-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.video-meta { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+
+.video-action { display: flex; align-items: center; gap: 8px; }
+.inline-status { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .video-card { grid-template-columns: 84px 1fr; }
+  .thumb { width: 84px; }
+  .video-action { grid-column: 1 / -1; justify-content: flex-end; }
+}
+
+/* -- downloads panel ---------------------------------------------------- */
+
+.downloads {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-height: 48vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgb(0 0 0 / 22%);
+}
+
+.downloads-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.downloads-head button { border: none; }
+#downloads-title { font-weight: 600; font-size: 14px; }
+
+.job-list { overflow-y: auto; padding: 8px 20px 14px; display: grid; gap: 10px; }
+.downloads.collapsed .job-list { display: none; }
+
+.job {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 7px;
+}
+
+.job-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.job-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+.job-chip.completed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.job-chip.failed { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+.job-chip.cancelled { color: var(--muted); }
+.job-chip.downloading, .job-chip.postprocessing { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+.progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width .25s ease-out;
+}
+.job.done .progress-fill { background: var(--ok); }
+.job.bad .progress-fill { background: var(--error); }
+
+/* Postprocessing has no measurable percentage — ffmpeg is muxing. */
+.job.busy .progress-fill {
+  width: 100% !important;
+  transition: none;
+  background: linear-gradient(90deg,
+    transparent 0%, var(--accent) 50%, transparent 100%);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: sweep 1.1s linear infinite;
+}
+@keyframes sweep {
+  from { background-position: -40% 0; }
+  to { background-position: 140% 0; }
+}
+
+.job-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.job-buttons { display: flex; gap: 6px; }
+.job-stats { font-variant-numeric: tabular-nums; }
+
+.job-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill { transition: none; }
+  .job.busy .progress-fill { animation: none; background: var(--accent); }
+}

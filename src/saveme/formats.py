@@ -123,16 +123,22 @@ def trim_file_name_for(download_dir: str, *, in_playlist: bool) -> int:
     return max(_MIN_TRIM, _WINDOWS_PATH_BUDGET - reserved)
 
 
-def output_opts(download_dir: str, temp_dir: str, *, in_playlist: bool) -> dict[str, Any]:
+def output_opts(download_dir: str, *, in_playlist: bool) -> dict[str, Any]:
     """Output template and paths.
 
     `outtmpl` stays *relative* and the directory lives in `paths["home"]` — that
     is what lets the download directory change at runtime without rewriting
     template strings.
+
+    There is deliberately no `paths["temp"]`. yt-dlp does not create nested
+    subdirectories under the temp root, so as soon as the template has a
+    playlist subfolder the `.part` rename fails with ENOENT. Leaving partial
+    files beside their final destination is yt-dlp's own default, matches what
+    the CLI does, and removes the cross-directory move altogether.
     """
     return {
         "outtmpl": {"default": PLAYLIST_OUTTMPL if in_playlist else SINGLE_OUTTMPL},
-        "paths": {"home": download_dir, "temp": temp_dir},
+        "paths": {"home": download_dir},
         "windowsfilenames": sys.platform == "win32",
         "trim_file_name": trim_file_name_for(download_dir, in_playlist=in_playlist),
         "overwrites": False,

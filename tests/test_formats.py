@@ -79,16 +79,18 @@ def test_video_presets_do_not_require_ffmpeg(preset: FormatPreset) -> None:
 
 def test_output_opts_keeps_template_relative() -> None:
     """The directory lives in paths['home'] so it can change at runtime."""
-    opts = output_opts("/data/dl", "/data/dl/.incomplete", in_playlist=False)
-    assert opts["paths"] == {"home": "/data/dl", "temp": "/data/dl/.incomplete"}
+    opts = output_opts("/data/dl", in_playlist=False)
+    # No "temp": yt-dlp does not create nested subdirectories under a temp
+    # root, so a playlist subfolder makes the .part rename fail with ENOENT.
+    assert opts["paths"] == {"home": "/data/dl"}
     assert not opts["outtmpl"]["default"].startswith("/")
     assert opts["overwrites"] is False
     assert opts["continuedl"] is True
 
 
 def test_playlist_template_adds_a_subfolder() -> None:
-    single = output_opts("/data/dl", "/t", in_playlist=False)["outtmpl"]["default"]
-    playlist = output_opts("/data/dl", "/t", in_playlist=True)["outtmpl"]["default"]
+    single = output_opts("/data/dl", in_playlist=False)["outtmpl"]["default"]
+    playlist = output_opts("/data/dl", in_playlist=True)["outtmpl"]["default"]
     assert "/" not in single
     assert playlist.count("/") == 1
     assert "%(playlist_index)03d" in playlist
@@ -133,7 +135,7 @@ def test_remote_titles_cannot_escape_the_download_dir(tmp_path, title: str) -> N
     from yt_dlp import YoutubeDL
 
     home = tmp_path / "dl"
-    opts = output_opts(str(home), str(home / ".incomplete"), in_playlist=False)
+    opts = output_opts(str(home), in_playlist=False)
     with YoutubeDL({**opts, "quiet": True}) as ydl:
         produced = Path(ydl.prepare_filename({"title": title, "id": "ID1", "ext": "mp4"}))
 
@@ -147,7 +149,7 @@ def test_playlist_titles_stay_one_level_deep(tmp_path) -> None:
     from yt_dlp import YoutubeDL
 
     home = tmp_path / "dl"
-    opts = output_opts(str(home), str(home / ".incomplete"), in_playlist=True)
+    opts = output_opts(str(home), in_playlist=True)
     info = {
         "playlist_title": "../escape/attempt",
         "playlist_index": 2,
@@ -169,7 +171,7 @@ def test_playlist_template_falls_back_when_no_playlist_title(tmp_path) -> None:
     from yt_dlp import YoutubeDL
 
     home = tmp_path / "dl"
-    opts = output_opts(str(home), str(home / ".incomplete"), in_playlist=True)
+    opts = output_opts(str(home), in_playlist=True)
     with YoutubeDL({**opts, "quiet": True}) as ydl:
         produced = Path(
             ydl.prepare_filename({"title": "Solo", "id": "ID1", "ext": "mp4", "playlist_index": 1})
