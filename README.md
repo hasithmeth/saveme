@@ -1,8 +1,9 @@
 # saveme
 
 A local-first video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp).
-Paste a URL, see what's there, click download. Playlists and channels are listed
-entry by entry so you can grab one video or all of them.
+Paste a URL — or several, one per line — see what's there, click download.
+Playlists and channels are listed entry by entry so you can grab one video or
+all of them.
 
 It runs entirely on your machine and binds to loopback by default. Nothing leaves
 your computer except the requests yt-dlp makes to the site you asked about.
@@ -60,6 +61,58 @@ Everything above works unchanged; `~/Downloads/saveme` resolves to
   `SAVEME_DOWNLOAD_ROOT=D:\` as well as `SAVEME_DOWNLOAD_DIR` (see the jail note
   under Security).
 
+## Using it
+
+**Several links at once.** The URL box is a text area: paste a block of links,
+one per line, and press Extract. Each one is fetched independently and gets its
+own card, so a link that fails takes nothing else with it — dismiss the card
+with the × and the rest stay. Three run at a time; the others queue.
+
+**Paste.** The Paste button reads the clipboard in one deliberate gesture.
+Clicking an empty URL box also fills it automatically, but only in browsers that
+can be asked for standing clipboard permission (Chrome and Edge) and only once
+you have granted it — Firefox and Safari show their own paste confirmation
+instead of allowing silent reads, and over plain HTTP the clipboard API is not
+available at all. Ordinary Ctrl/Cmd+V always works.
+
+**Renaming.** Every download has a Rename button. Name it while it is still
+running and the name is applied when the file is finished — mid-download there
+is no single file to rename, only whatever streams and `.part` files yt-dlp is
+juggling. Rename an already-finished download and the file moves immediately.
+The extension is kept from the original file either way, and a name that would
+escape the download directory is rejected.
+
+**On a phone.** The layout adapts: above 1100px wide the downloads panel is a
+column on the right, below that it becomes a sheet along the bottom. See
+[Reaching it from your phone](#reaching-it-from-your-phone) for what it takes to
+actually load it over the network.
+
+### Reaching it from your phone
+
+saveme binds loopback, and it also checks the `Host` header against an
+allowlist — so simply listening on another interface is not enough; a phone
+pointed at `http://192.168.1.20:8765` still gets `403 forbidden_host`. That
+check is what stops a hostile website from rebinding DNS onto your machine, so
+it is never wildcarded. Opt in with the address you will actually type:
+
+```sh
+SAVEME_HOST=192.168.1.20 uv run saveme
+```
+
+Binding the LAN address allowlists it at the same time. If you would rather
+listen on every interface, `0.0.0.0` is not a `Host` header any browser sends,
+so name the addresses separately:
+
+```sh
+SAVEME_HOST=0.0.0.0 SAVEME_EXTRA_ALLOWED_HOSTS='["192.168.1.20"]' uv run saveme
+```
+
+Hostnames only, without the port — the port is matched from `SAVEME_PORT`.
+
+**This puts an unauthenticated file-writing service on your network.** Everyone
+on that Wi-Fi can queue downloads onto your disk. Do it on a network you
+control, and stop the server afterwards.
+
 ## Configuration
 
 Every setting is an environment variable prefixed `SAVEME_`, readable from a
@@ -79,6 +132,7 @@ Every setting is an environment variable prefixed `SAVEME_`, readable from a
 | `SAVEME_COOKIES_FILE` | — | Netscape-format cookies for logged-in sites. |
 | `SAVEME_COOKIES_FROM_BROWSER` | — | e.g. `firefox`, `chrome:Default`. |
 | `SAVEME_ALLOWED_URL_SCHEMES` | `["http","https"]` | JSON array. |
+| `SAVEME_EXTRA_ALLOWED_HOSTS` | `[]` | JSON array of extra hostnames to accept, e.g. `["192.168.1.20"]`. |
 | `SAVEME_IMPERSONATE` | `auto` | Browser to impersonate: `auto`, `off`, or a target like `chrome:windows-10`. |
 | `SAVEME_FFMPEG_LOCATION` | — | Path to the ffmpeg binary or its directory. |
 | `SAVEME_ALLOW_RUNTIME_CONFIG` | `true` | Allow editing settings from the UI. |
@@ -178,12 +232,15 @@ downloads and write files.
 - **Origin checks** reject cross-origin state-changing requests, so a website
   you happen to visit cannot drive your local instance.
 - **Host header allowlist** blocks DNS rebinding, which an Origin check alone
-  does not stop.
+  does not stop. `SAVEME_EXTRA_ALLOWED_HOSTS` widens it one exact host at a
+  time — never a wildcard — for reaching saveme from a phone on your network.
 - **The download-directory jail** (`SAVEME_DOWNLOAD_ROOT`) means the UI cannot
   be tricked into writing to `~/.ssh` or `~/.config/autostart`. Widen it only
   deliberately.
 - Downloaded filenames come from remote metadata, so the final path is verified
-  to be inside the download directory before a job reports success.
+  to be inside the download directory before a job reports success. Names you
+  type into Rename go through the same containment check plus a sanitizer, since
+  they bypass yt-dlp's own filename handling entirely.
 
 There is no disk-space guard: a 500-entry playlist of 4K video will fill a
 drive. `SAVEME_PLAYLIST_ENTRY_LIMIT` is the only backstop.
@@ -202,6 +259,8 @@ of service.
 | "Sign in to confirm you're not a bot" | Needs cookies — see Authenticated sites |
 | 403 on download although extraction worked | The site fingerprints TLS; see Browser impersonation |
 | "Impersonate target is not available" | The `curl-cffi` backend is missing — reinstall with `uv sync` |
+| `403 forbidden_host` from a phone | The `Host` allowlist — see Reaching it from your phone |
+| No Paste button in the URL bar | The clipboard API needs a secure context; plain-HTTP LAN has none |
 | Playlist extraction is slow | Large channel; lower `SAVEME_PLAYLIST_ENTRY_LIMIT` |
 | Downloads stuck at 100% | ffmpeg is merging or converting; the status shows which |
 | Job list empty after restart | Jobs are in-memory only; the files on disk are unaffected |
@@ -216,6 +275,17 @@ uv run pytest              # offline suite
 uv run pytest -m network   # hits the real internet; run after a yt-dlp bump
 uv run ruff check
 ```
+
+The browser tests drive the real UI and need a browser, so they live behind
+their own marker and dependency group:
+
+```sh
+uv sync --group ui && uv run playwright install chromium
+uv run pytest -m ui
+```
+
+They serve their own media over loopback, so they stay offline too. Set
+`SAVEME_UI_CHROMIUM` if your chromium is somewhere Playwright does not look.
 
 Architecture: `extractor.py` normalizes yt-dlp's info dicts into the Pydantic
 models in `models.py` (each playlist entry carries a 1-based `playlist_index`,
