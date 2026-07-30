@@ -1,6 +1,6 @@
 [project]
 name = "saveme"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Local-first video downloader built on yt-dlp"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,7 +21,14 @@ ffmpeg = ["imageio-ffmpeg>=0.5.1"]
 [project.scripts]
 saveme = "saveme.cli:main"
 
+[tool.hatch.version]
+# Single source of truth. Deliberately a literal, read by regex: PyInstaller
+# ships no .dist-info, so importlib.metadata.version("saveme") raises
+# PackageNotFoundError inside the frozen build.
+path = "src/saveme/__init__.py"
+
 [dependency-groups]
+build = ["pyinstaller>=6.11,<7"]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -45,6 +52,9 @@ addopts = "-m 'not network'"
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
+# A PyInstaller spec is executed with injected globals (SPECPATH, Analysis,
+# EXE, ...), so it does not lint as ordinary Python.
+extend-exclude = ["packaging/saveme.spec"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
