@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,74 @@ from saveme.config import ConfigState, Settings
 from saveme.system import FFmpegInfo
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def _restore_logging() -> Iterator[None]:
+    """Undo `_configure_logging`'s `force=True` between tests.
+
+    It installs a StreamHandler bound to whatever `sys.stderr` was at call
+    time. pytest swaps that object per test, so without this a handler from an
+    earlier test writes to a closed stream and prints "--- Logging error ---".
+    """
+    import logging
+
+    root = logging.getLogger()
+    saved = root.handlers[:]
+    level = root.level
+    try:
+        yield
+    finally:
+        for handler in root.handlers[:]:
+            if handler not in saved:
+                root.removeHandler(handler)
+                handler.close()
+        root.handlers[:] = saved
+        root.setLevel(level)
+
+
+@dataclass
+class FrozenLayout:
+    """Paths inside the fake PyInstaller onedir tree built by the `frozen` fixture."""
+
+    app_dir: Path  # holds the launcher; sys.executable lives here
+    internal: Path  # sys._MEIPASS
+    static: Path
+    bundle_ffmpeg: Path  # ffmpeg dir inside the payload
+    app_ffmpeg: Path  # ffmpeg dir beside the launcher (not created by default)
+
+
+@pytest.fixture
+def frozen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FrozenLayout:
+    """Make the process look like a PyInstaller onedir build.
+
+    The layout mirrors the real one exactly — launcher beside `_internal`, which
+    is `sys._MEIPASS` — so tests exercise the same branches the shipped binary
+    takes. monkeypatch restores all three attributes afterwards, including
+    deleting the ones it created.
+    """
+    app_dir = tmp_path / "dist" / "saveme"
+    internal = app_dir / "_internal"
+    static = internal / "saveme" / "static"
+    static.mkdir(parents=True)
+    (static / "index.html").write_text("<title>saveme</title>", encoding="utf-8")
+    (static / "app.js").write_text("// frozen", encoding="utf-8")
+    (static / "style.css").write_text("/* frozen */", encoding="utf-8")
+
+    bundle_ffmpeg = internal / "ffmpeg"
+    bundle_ffmpeg.mkdir(parents=True)
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(internal), raising=False)
+    monkeypatch.setattr(sys, "executable", str(app_dir / "saveme"))
+
+    return FrozenLayout(
+        app_dir=app_dir,
+        internal=internal,
+        static=static,
+        bundle_ffmpeg=bundle_ffmpeg,
+        app_ffmpeg=app_dir / "ffmpeg",
+    )
 
 
 def load_fixture(name: str) -> Any:

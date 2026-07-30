@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import logging
+import os
 import platform
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from .config import Settings
+from .resources import bundled_binary, is_frozen, subprocess_kwargs
 
 log = logging.getLogger(__name__)
 
-FFmpegSource = Literal["configured", "path", "bundled", "missing"]
+FFmpegSource = Literal["configured", "frozen", "path", "bundled", "missing"]
 
 INSTALL_HINTS: dict[str, str] = {
     "Linux": "sudo apt install -y ffmpeg",
@@ -22,6 +25,17 @@ INSTALL_HINTS: dict[str, str] = {
     "Windows": "winget install Gyan.FFmpeg",
 }
 FALLBACK_HINT = "uv sync --extra ffmpeg"
+# A packaged user has no uv, no source tree, and possibly no admin rights, so
+# every hint above is advice they cannot act on. Their copy ships its own
+# ffmpeg, and the only way it goes missing is a bad extraction.
+FROZEN_HINT = (
+    "This build ships its own ffmpeg. If it is missing, the download was "
+    "extracted incompletely — unpack the archive again."
+)
+
+# Launched from Finder a macOS app inherits PATH=/usr/bin:/bin:/usr/sbin:/sbin,
+# so Homebrew, MacPorts and a hand-built /usr/local install are all invisible.
+_DARWIN_EXTRA_PATH = ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")
 
 
 @dataclass(frozen=True)
@@ -45,7 +59,17 @@ class FFmpegInfo:
 
 
 def _install_hint() -> str:
+    if is_frozen():
+        return FROZEN_HINT
     return INSTALL_HINTS.get(platform.system(), FALLBACK_HINT)
+
+
+def _which(stem: str) -> str | None:
+    """`shutil.which`, plus the directories a Finder-launched app cannot see."""
+    found = shutil.which(stem)
+    if found or sys.platform != "darwin":
+        return found
+    return shutil.which(stem, path=os.pathsep.join(_DARWIN_EXTRA_PATH))
 
 
 def _binary_in(location: Path) -> Path | None:
@@ -66,6 +90,9 @@ def _probe_version(binary: Path) -> str | None:
             text=True,
             timeout=10,
             check=False,
+            # Without this a windowed Windows build flashes a console window
+            # for every probe.
+            **subprocess_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         log.debug("ffmpeg -version failed for %s: %s", binary, exc)
@@ -94,7 +121,13 @@ def detect_ffmpeg(settings: Settings) -> FFmpegInfo:
                 settings.ffmpeg_location,
             )
 
-    if found := shutil.which("ffmpeg"):
+    # Ahead of PATH deliberately: this is the exact build the release was
+    # tested against, and shipping it is the whole promise of the download.
+    # SAVEME_FFMPEG_LOCATION still wins, since it is an explicit instruction.
+    if is_frozen() and (frozen := bundled_binary("ffmpeg")) is not None:
+        candidates.append((frozen, "frozen"))
+
+    if found := _which("ffmpeg"):
         candidates.append((Path(found), "path"))
 
     try:  # optional dependency: saveme[ffmpeg]
@@ -111,7 +144,7 @@ def detect_ffmpeg(settings: Settings) -> FFmpegInfo:
         # imageio-ffmpeg ships ffmpeg but not ffprobe; yt-dlp uses ffprobe for
         # some format detection, so surface it rather than silently degrading.
         probe_dir = str(binary.parent)
-        has_ffprobe = bool(shutil.which("ffprobe", path=probe_dir) or shutil.which("ffprobe"))
+        has_ffprobe = bool(shutil.which("ffprobe", path=probe_dir) or _which("ffprobe"))
         return FFmpegInfo(
             available=True,
             path=str(binary),
