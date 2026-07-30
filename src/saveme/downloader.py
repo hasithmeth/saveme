@@ -243,6 +243,13 @@ class DownloadRunner:
             except OSError as exc:
                 log.debug("could not resolve output path %s: %s", output, exc)
 
+        # Apply a rename the user asked for while this was still running. It
+        # has to happen here rather than at request time: until now there was no
+        # stable file to move -- `output_path` was None and `job.filename` was a
+        # transient per-stream basename that the progress hook rewrote each tick.
+        if output and job.desired_filename:
+            output = self._apply_desired_name(job, Path(output), home) or output
+
         if job.title is None:
             title = info.get("title")
             if title:
@@ -251,6 +258,35 @@ class DownloadRunner:
             manager.update(job.id, filename=Path(output).name)
 
         manager.finish(job.id, JobStatus.COMPLETED, output_path=output)
+
+    def _apply_desired_name(self, job: Job, current: Path, home: Path) -> str | None:
+        """Rename the finished file. Returns the new path, or None to keep the old.
+
+        Never fatal: the download succeeded, and losing the requested name is a
+        far better outcome than reporting a failure for a file that is on disk.
+        """
+        from .filenames import InvalidFilenameError, is_case_only_change, target_for
+
+        assert job.desired_filename is not None
+        try:
+            target = target_for(current, job.desired_filename)
+        except InvalidFilenameError as exc:
+            log.warning("ignoring rename for %s: %s", job.id, exc.message)
+            return None
+
+        try:
+            resolved = target.resolve()
+            if not resolved.is_relative_to(home.resolve()):
+                log.warning("ignoring rename for %s: target escapes the download dir", job.id)
+                return None
+            if resolved.exists() and not is_case_only_change(current.resolve(), resolved):
+                log.warning("ignoring rename for %s: %s already exists", job.id, resolved.name)
+                return None
+            os.replace(current, resolved)
+        except OSError as exc:
+            log.warning("could not rename %s to %s: %s", current.name, target.name, exc)
+            return None
+        return str(resolved)
 
 
 def _caused_by_cancel(exc: BaseException) -> bool:

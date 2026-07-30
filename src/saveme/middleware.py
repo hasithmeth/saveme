@@ -26,12 +26,21 @@ def _allowed_origins(settings: Settings) -> frozenset[str]:
         origins.add(f"https://{host}:{settings.port}")
     if not settings.is_loopback:
         origins.add(f"http://{settings.host}:{settings.port}")
+    # The page a phone loads over the LAN is served from that IP, so its own
+    # fetches carry it as Origin.
+    for host in settings.extra_allowed_hosts:
+        origins.add(f"http://{host}:{settings.port}")
+        origins.add(f"https://{host}:{settings.port}")
     return frozenset(origins)
 
 
 def _allowed_hosts(settings: Settings) -> frozenset[str]:
     hosts = set(_LOOPBACK_HOSTS)
     hosts.add(settings.host)
+    # Opt-in additions, so a phone on the LAN can reach the app. Kept explicit
+    # rather than "any private IP": the allowlist is the anti-rebinding
+    # defence, and a wildcard would quietly remove it.
+    hosts.update(settings.extra_allowed_hosts)
     # Host headers carry the port; compare on the hostname part only.
     return frozenset(hosts)
 
