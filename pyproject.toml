@@ -8,7 +8,11 @@ license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.115,<1.0",
     "uvicorn[standard]>=0.32,<1.0",
-    "yt-dlp>=2026.7.4",
+    # The curl-cffi extra supplies browser impersonation. Not optional in
+    # practice: several extractors request it unconditionally and fail outright
+    # without it, and sites that fingerprint TLS answer the media fetch with a
+    # 403. yt-dlp pins the compatible curl_cffi range itself — do not restate it.
+    "yt-dlp[curl-cffi]>=2026.7.4",
     "pydantic>=2.9,<3.0",
     "pydantic-settings>=2.6,<3.0",
 ]
