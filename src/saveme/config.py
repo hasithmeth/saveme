@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     cookies_from_browser: str | None = None
     allowed_url_schemes: frozenset[str] = frozenset({"http", "https"})
     ffmpeg_location: Path | None = None
+    # Browser impersonation. "auto" picks any target the backend supports,
+    # "off" disables it, anything else is a yt-dlp target ("chrome",
+    # "chrome:windows-10"). On by default: a growing number of sites reject
+    # yt-dlp's default TLS fingerprint outright.
+    impersonate: str = "auto"
 
     # runtime config
     allow_runtime_config: bool = True

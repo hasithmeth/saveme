@@ -79,6 +79,7 @@ Every setting is an environment variable prefixed `SAVEME_`, readable from a
 | `SAVEME_COOKIES_FILE` | — | Netscape-format cookies for logged-in sites. |
 | `SAVEME_COOKIES_FROM_BROWSER` | — | e.g. `firefox`, `chrome:Default`. |
 | `SAVEME_ALLOWED_URL_SCHEMES` | `["http","https"]` | JSON array. |
+| `SAVEME_IMPERSONATE` | `auto` | Browser to impersonate: `auto`, `off`, or a target like `chrome:windows-10`. |
 | `SAVEME_FFMPEG_LOCATION` | — | Path to the ffmpeg binary or its directory. |
 | `SAVEME_ALLOW_RUNTIME_CONFIG` | `true` | Allow editing settings from the UI. |
 | `SAVEME_RUNTIME_CONFIG_PATH` | `~/.config/saveme/runtime.json` | Where UI edits persist. |
@@ -134,6 +135,26 @@ and treat it like a password.
 profile. Recent Chrome versions use App-Bound Encryption, which blocks this on
 every platform — use a cookies file if it fails.
 
+## Browser impersonation
+
+Some sites do not look at your request headers so much as *how* your client
+speaks TLS, and reject anything that does not look like a real browser. The
+usual symptom is confusing: extraction succeeds and the video details appear,
+then the download itself fails with **403**.
+
+saveme impersonates a real browser by default (`SAVEME_IMPERSONATE=auto`),
+which covers both the metadata requests and the media fetch. This needs the
+`curl-cffi` backend, installed automatically with the rest of the dependencies.
+
+```sh
+SAVEME_IMPERSONATE=off             uv run saveme   # disable it
+SAVEME_IMPERSONATE=chrome          uv run saveme   # pin a client
+SAVEME_IMPERSONATE=chrome:windows-10 uv run saveme # pin client and OS
+```
+
+If the backend is unavailable, saveme logs a warning and carries on without
+impersonation rather than refusing to start — most sites do not need it.
+
 ## Keeping yt-dlp current
 
 Sites break extractors constantly. **If a URL that used to work stops working,
@@ -179,6 +200,8 @@ of service.
 | Quality capped at 720p/360p | ffmpeg missing — the banner at the top of the UI says so |
 | "Requested format is not available" | Try the Best preset; the site may not offer your cap |
 | "Sign in to confirm you're not a bot" | Needs cookies — see Authenticated sites |
+| 403 on download although extraction worked | The site fingerprints TLS; see Browser impersonation |
+| "Impersonate target is not available" | The `curl-cffi` backend is missing — reinstall with `uv sync` |
 | Playlist extraction is slow | Large channel; lower `SAVEME_PLAYLIST_ENTRY_LIMIT` |
 | Downloads stuck at 100% | ffmpeg is merging or converting; the status shows which |
 | Job list empty after restart | Jobs are in-memory only; the files on disk are unaffected |
