@@ -1,4 +1,8 @@
-# saveme
+<p align="center">
+  <img src="packaging/icons/saveme-512.png" alt="" width="128" height="128">
+</p>
+
+<h1 align="center">saveme</h1>
 
 A local-first video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 Paste a URL — or several, one per line — see what's there, click download.
@@ -507,6 +511,22 @@ Releases are cut by pushing a `v*` tag, which must match `__version__` in
 `src/saveme/__init__.py` — `.github/workflows/release.yml` checks that before
 building anything, then publishes a **draft** release for a human to test and
 publish. `workflow_dispatch` builds all four platforms without tagging.
+
+### Icons
+
+`src/saveme/static/icon.svg` is the only hand-edited icon: the browser tab
+loads it directly, and everything else is generated from it.
+
+```sh
+uv sync --group ui && uv run playwright install chromium
+python packaging/make_icons.py
+```
+
+That writes `packaging/icons/saveme.ico` (Windows executable), `saveme.icns`
+(macOS bundle), and `saveme-512.png` (the one at the top of this file). All
+three are committed, so a normal build never runs it — re-run it after editing
+the SVG. The spec picks the icons up automatically and silently builds without
+one if they are missing.
 
 ### Docker
 
