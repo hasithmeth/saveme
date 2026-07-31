@@ -52,4 +52,6 @@ default is GPL across all four platforms rather than a per-platform mix.
 ## Your own downloads
 
 None of this affects the videos you download. That is between you, the site,
-and its terms of service.
+and its terms of service — saveme neither inspects nor filters what you ask for,
+and the responsibility for it is yours. See the
+[Disclaimer](README.md#disclaimer) in the README.

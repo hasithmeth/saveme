@@ -10,6 +10,28 @@ install** — download, unpack, run.
 
 Verify a download against `SHA256SUMS.txt`.
 
+Free, no ads, no telemetry. If it saves you time, tips are welcome at
+[ko-fi.com/hasithj](https://ko-fi.com/hasithj) — entirely optional.
+
+## Disclaimer
+
+saveme downloads nothing by itself: it is a convenience wrapper around
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org/),
+which do all of the extraction, downloading, merging, and converting. Site
+support and extractor breakage are upstream — report extraction bugs to yt-dlp.
+This project is not affiliated with yt-dlp, the FFmpeg project, or any site you
+point it at.
+
+**You are responsible for what you download.** saveme does not inspect or filter
+URLs; making sure you have the right to download a file, and complying with the
+site's terms of service and the copyright law where you live, is entirely your
+own responsibility.
+
+The software is provided **"as is"**, without warranty of any kind. To the
+maximum extent permitted by law, the authors are not liable for lost or
+corrupted files, a filled disk, suspended accounts, or any other damage or legal
+consequence arising from its use. See the full disclaimer in the README.
+
 ## First run
 
 These builds are **not code-signed** — that needs paid certificates from Apple
