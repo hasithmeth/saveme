@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>saveme</title>
   <link rel="stylesheet" href="/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#11015;</text></svg>">
+  <!-- The app icon, served from static/ — the same file the packaged builds'
+       .ico and .icns are generated from (packaging/make_icons.py). -->
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
 </head>
 <body>
   <header class="topbar">
@@ -62,6 +65,17 @@
       <dt>Concurrent downloads</dt><dd id="ro-concurrency">&mdash;</dd>
       <dt>yt-dlp</dt><dd id="ro-ytdlp">&mdash;</dd>
     </dl>
+    <!-- The panel already names the yt-dlp version, so this is where "the
+         downloading is not ours" belongs: same place, same breath. -->
+    <p class="settings-note">
+      saveme is a convenience wrapper: <a href="https://github.com/yt-dlp/yt-dlp"
+      target="_blank" rel="noopener noreferrer">yt-dlp</a> and
+      <a href="https://ffmpeg.org/" target="_blank" rel="noopener noreferrer">ffmpeg</a>
+      do the downloading and converting. You are responsible for what you
+      download and for respecting each site's terms; the software comes with no
+      warranty. Free to use &mdash; tips at
+      <a href="https://ko-fi.com/hasithj" target="_blank" rel="noopener noreferrer">ko-fi.com/hasithj</a>.
+    </p>
   </section>
 
   <!-- One grid so the downloads panel can be a right-hand column on a wide

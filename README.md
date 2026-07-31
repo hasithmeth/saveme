@@ -1,4 +1,8 @@
-# saveme
+<p align="center">
+  <img src="packaging/icons/saveme-512.png" alt="" width="128" height="128">
+</p>
+
+<h1 align="center">saveme</h1>
 
 A local-first video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 Paste a URL — or several, one per line — see what's there, click download.
@@ -7,6 +11,70 @@ all of them.
 
 It runs entirely on your machine and binds to loopback by default. Nothing leaves
 your computer except the requests yt-dlp makes to the site you asked about.
+
+---
+
+## ☕ Found it useful? Leave a tip
+
+saveme is free, open source, and has no ads, no telemetry, and no paid tier. If
+it saved you some time, a coffee is the whole business model:
+
+> ### ☕ **[ko-fi.com/hasithj](https://ko-fi.com/hasithj)**
+
+Entirely optional — everything works the same either way.
+
+---
+
+## Disclaimer
+
+⚠️ **saveme downloads nothing by itself. It is a convenience wrapper, nothing
+more.**
+
+Every part of the job that actually matters is done by other people's software:
+
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** finds the media, picks formats,
+  and performs every network request and every byte of the download.
+- **[ffmpeg / ffprobe](https://ffmpeg.org/)** merge streams and convert audio.
+- FastAPI, uvicorn, pydantic and friends serve the page you click on.
+
+What saveme adds is a local web page, a job queue, and some filename and path
+handling around yt-dlp's Python API. That's it. Practical consequences:
+
+- **Site support is not ours.** Which sites work, which formats exist, and when
+  an extractor breaks are all decided upstream. If a URL fails, it is almost
+  always yt-dlp — update it (see [Keeping yt-dlp current](#keeping-yt-dlp-current))
+  and report extraction bugs to the
+  [yt-dlp issue tracker](https://github.com/yt-dlp/yt-dlp/issues), not here.
+- **No affiliation.** This project is not affiliated with, endorsed by, or
+  supported by yt-dlp, the FFmpeg project, or any website you point it at. All
+  trademarks belong to their owners.
+- **Upstream terms apply.** The bundled third-party components keep their own
+  licences — see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+### You are responsible for what you download
+
+saveme does not inspect, filter, judge, or restrict the URLs you give it. It
+takes what you type and hands it to yt-dlp.
+
+- **You** are solely responsible for making sure you have the right to download
+  a given file, and for complying with the site's terms of service, copyright
+  law, and any other law that applies where you are.
+- Downloading copyrighted material without permission may be illegal in your
+  jurisdiction. Deciding that is your job, not this program's.
+- Do not use saveme to infringe copyright, breach a contract, or circumvent
+  access controls.
+
+### No warranty, no liability
+
+saveme is provided **"as is"**, without warranty of any kind, express or
+implied, as stated in the [MIT licence](LICENSE). To the maximum extent
+permitted by law, the authors and contributors are **not liable** for anything
+that follows from using it — including lost, corrupted, or overwritten files,
+a filled disk, banned or suspended accounts on any site, exposure caused by
+running it on an untrusted network, damages of any kind, or any legal
+consequence of what you chose to download.
+
+Using this software means you accept all of that risk yourself.
 
 ---
 
@@ -136,24 +204,53 @@ Everything above works unchanged; `~/Downloads/saveme` resolves to
   `SAVEME_DOWNLOAD_ROOT=D:\` as well as `SAVEME_DOWNLOAD_DIR` (see the jail note
   under Security).
 
-### Quitting the packaged app
+## Auto shutdown
 
 The packaged app deliberately has no console window, so there is nothing to
-press Ctrl-C in. Instead it behaves like a normal desktop app: **close the
-browser tab and saveme quits**, a few seconds later. There is also a **Quit**
-button in the top bar if you want to stop it while the tab is still open.
+press Ctrl-C in — and a server left running with no window, no tray icon, and
+no dock icon can only be stopped from Task Manager or Activity Monitor. So it
+behaves like a normal desktop app instead: **close the browser tab and saveme
+quits**, a few seconds later. There is also a **Quit** button in the top bar
+for stopping it while the tab is still open.
 
-Two things it will not do:
+**How it decides.** The open page holds a WebSocket to the server, and that
+socket — not a request timer — is what "someone is using this" means. When the
+last one closes, a grace period starts (15 s by default); if nothing reopens it
+and no download is running when the timer expires, the process exits.
+
+Three things follow from that:
 
 - **It will not abandon a download.** Close the window mid-download and the
-  download finishes first; saveme exits once the queue is empty.
-- **It will not quit because you switched tabs.** Liveness is a socket held by
-  the open page, not a timer, so hiding the tab or sleeping the machine is not
+  download finishes first. The clock is held while the queue is busy and
+  restarts when it drains, so the last job finishing never trips an instant
+  exit.
+- **It will not quit because you switched tabs or slept the machine.** A
+  backgrounded tab stops polling but keeps its socket, so hiding a tab is never
   mistaken for closing it.
+- **It will not linger if the browser never opened.** The clock also starts at
+  launch, so a build that failed to reach a browser — wrong port, no
+  `xdg-utils` — exits on its own rather than sitting there forever.
 
-Run from source (`uv run saveme`), this is off — a terminal-launched server is
-often meant to outlive any particular browser tab. `SAVEME_EXIT_WHEN_IDLE`
-overrides the default either way.
+**When it is on.** Only in the packaged builds by default. Run from source
+(`uv run saveme`), auto shutdown is off, because a terminal-launched server is
+usually meant to outlive any particular browser tab — close the tab and it
+keeps running; Ctrl-C stops it. Under an externally managed uvicorn
+(`uv run uvicorn saveme.app:app`) it stays off no matter what you set, since
+saveme does not own that process; the Quit button is hidden there too.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SAVEME_EXIT_WHEN_IDLE` | on in the packaged app, off from source | Turn auto shutdown on or off explicitly. |
+| `SAVEME_IDLE_EXIT_GRACE_SECONDS` | `15` | Seconds to wait after the last tab closes. |
+
+```sh
+SAVEME_EXIT_WHEN_IDLE=true SAVEME_IDLE_EXIT_GRACE_SECONDS=60 uv run saveme
+```
+
+Put the same lines in a `.env` next to the executable to change it for a
+packaged build — for example `SAVEME_EXIT_WHEN_IDLE=false` to keep it running
+after the tab closes (remember it then has to be killed from Task Manager or
+Activity Monitor).
 
 ## Using it
 
@@ -231,7 +328,7 @@ Every setting is an environment variable prefixed `SAVEME_`, readable from a
 | `SAVEME_FFMPEG_LOCATION` | — | Path to the ffmpeg binary or its directory. |
 | `SAVEME_ALLOW_RUNTIME_CONFIG` | `true` | Allow editing settings from the UI. |
 | `SAVEME_RUNTIME_CONFIG_PATH` | `~/.config/saveme/runtime.json` | Where UI edits persist. |
-| `SAVEME_EXIT_WHEN_IDLE` | on in the packaged app | Quit once the last browser tab closes. |
+| `SAVEME_EXIT_WHEN_IDLE` | on in the packaged app | Quit once the last browser tab closes — see [Auto shutdown](#auto-shutdown). |
 | `SAVEME_IDLE_EXIT_GRACE_SECONDS` | `15` | How long to wait before quitting. |
 | `SAVEME_LOG_LEVEL` | `INFO` | |
 
@@ -344,7 +441,10 @@ drive. `SAVEME_PLAYLIST_ENTRY_LIMIT` is the only backstop.
 ## Legal
 
 Download only what you have the right to download, and respect each site's terms
-of service.
+of service. saveme is a wrapper around yt-dlp and ffmpeg, comes with no
+warranty, and its authors take no responsibility for what you do with it — the
+full terms are in the [Disclaimer](#disclaimer) and the
+[MIT licence](LICENSE).
 
 ## Troubleshooting
 
@@ -411,6 +511,22 @@ Releases are cut by pushing a `v*` tag, which must match `__version__` in
 `src/saveme/__init__.py` — `.github/workflows/release.yml` checks that before
 building anything, then publishes a **draft** release for a human to test and
 publish. `workflow_dispatch` builds all four platforms without tagging.
+
+### Icons
+
+`src/saveme/static/icon.svg` is the only hand-edited icon: the browser tab
+loads it directly, and everything else is generated from it.
+
+```sh
+uv sync --group ui && uv run playwright install chromium
+python packaging/make_icons.py
+```
+
+That writes `packaging/icons/saveme.ico` (Windows executable), `saveme.icns`
+(macOS bundle), and `saveme-512.png` (the one at the top of this file). All
+three are committed, so a normal build never runs it — re-run it after editing
+the SVG. The spec picks the icons up automatically and silently builds without
+one if they are missing.
 
 ### Docker
 
