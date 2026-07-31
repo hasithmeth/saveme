@@ -417,3 +417,42 @@ async def test_error_messages_do_not_leak_home_paths(client: AsyncClient) -> Non
     body = (await client.post("/api/extract", json={"url": "https://example.com/x"})).json()
     assert home not in (body.get("detail") or "")
     assert home not in body["message"]
+
+
+async def test_extra_allowed_hosts_lets_a_lan_client_in(
+    config_state: ConfigState, client_factory
+) -> None:
+    """Reaching saveme from a phone means the Host header is the LAN IP, which
+    the anti-rebinding allowlist rejects by default."""
+    config_state.settings.extra_allowed_hosts = frozenset({"192.168.1.50"})
+    client = await client_factory(config_state)
+
+    allowed = await client.get("/api/health", headers={"Host": "192.168.1.50:8765"})
+    assert allowed.status_code == 200
+
+    blocked = await client.get("/api/health", headers={"Host": "192.168.1.99"})
+    assert blocked.status_code == 403
+
+
+async def test_extra_allowed_hosts_also_accepts_that_origin(
+    config_state: ConfigState, client_factory
+) -> None:
+    """The page a phone loads is served from the LAN IP, so its own fetches
+    carry that as Origin — allowing the Host without the Origin would block
+    every button in the UI."""
+    config_state.settings.extra_allowed_hosts = frozenset({"192.168.1.50"})
+    client = await client_factory(config_state)
+
+    response = await client.post(
+        "/api/download",
+        json={"items": [{"url": "https://example.com/a"}]},
+        headers={"Host": "192.168.1.50:8765", "Origin": "http://192.168.1.50:8765"},
+    )
+    assert response.status_code == 202
+
+
+async def test_default_still_rejects_lan_hosts(client: AsyncClient) -> None:
+    """The opt-in must be opt-in: no setting, no LAN access."""
+    response = await client.get("/api/health", headers={"Host": "192.168.1.50:8765"})
+    assert response.status_code == 403
+    assert response.json()["code"] == "forbidden_host"

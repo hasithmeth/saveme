@@ -44,7 +44,7 @@ async def test_extract_real_metadata(net_settings: Settings) -> None:
 
 def test_download_smallest_audio_end_to_end(net_settings: Settings) -> None:
     """The one test that exercises extract -> download -> file on disk."""
-    from tests.test_jobs import wait_for  # noqa: PLC0415
+    from test_jobs import wait_for  # noqa: PLC0415
 
     ffmpeg = detect_ffmpeg(net_settings)
     if not ffmpeg.available:

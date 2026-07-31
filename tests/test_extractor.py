@@ -247,3 +247,48 @@ def test_playlist_entries_get_1_based_indices(playlist_flat_info: dict) -> None:
 def test_indices_follow_the_flattened_order(channel_nested_info: dict) -> None:
     result = normalize(channel_nested_info, entry_limit=500)
     assert [e.playlist_index for e in result.playlist.entries] == [1, 2, 3]
+
+
+# -- yt-dlp float coercion at the extractor boundary -----------------------
+
+
+def test_fractional_filesize_does_not_break_format_summaries() -> None:
+    """Same defect class as the progress-hook 500, one endpoint over.
+
+    Extractors set filesize_approx with parse_filesize() and
+    float_or_none(..., invscale=1024**2), both of which return floats, straight
+    into an `int | None` pydantic field. yt-dlp's own test expectation for the
+    mlssoccer extractor is literally 255193528.83200002.
+    """
+    summaries = summarize_formats(
+        [
+            {
+                "format_id": "mp4-1080",
+                "ext": "mp4",
+                "filesize_approx": 255193528.83200002,
+                "filesize": 384729107.5,
+            }
+        ]
+    )
+    assert summaries[0].filesize_approx == 255193529
+    assert summaries[0].filesize == 384729108
+
+
+@pytest.mark.parametrize("junk", ["nonsense", float("nan"), float("inf")])
+def test_unusable_filesize_becomes_none_not_an_error(junk) -> None:
+    summaries = summarize_formats([{"format_id": "x", "filesize_approx": junk}])
+    assert summaries[0].filesize_approx is None
+
+
+def test_normalize_video_survives_a_fractional_filesize() -> None:
+    """The real path: /api/extract 500s if this raises."""
+    video = normalize_video(
+        {
+            "id": "v1",
+            "title": "Fractional",
+            "formats": [{"format_id": "f1", "filesize_approx": 12345.678}],
+        },
+        flat=False,
+    )
+    assert video.formats is not None
+    assert video.formats[0].filesize_approx == 12346

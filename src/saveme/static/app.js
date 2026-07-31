@@ -8,17 +8,25 @@
 const POLL_ACTIVE_MS = 750;
 const POLL_IDLE_MS = 5000;
 const CONFIRM_ABOVE = 25;
+// Browsers cap ~6 connections per origin and the poll loop needs one of them,
+// so fan out conservatively when several links are pasted at once.
+const EXTRACT_CONCURRENCY = 3;
 
 const state = {
   config: null,
   health: null,
-  extraction: null,
+  extractions: [], // [{ id, url, status, response, error }] — newest first
   jobs: new Map(), // id -> job
   jobsByKey: new Map(), // `${url}\n${playlist_index}` -> job
   maxVersion: 0,
   activeCount: 0,
   pollTimer: null,
+  // Which job (if any) has its rename box open. The poll loop redraws every
+  // 750ms and would otherwise wipe what is being typed.
+  editingJob: null,
 };
+
+let nextExtractionId = 1;
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,7 +44,9 @@ const el = {
   preset: $("preset-select"),
   extractButton: $("extract-button"),
   extractError: $("extract-error"),
+  pasteButton: $("paste-button"),
   results: $("results"),
+  resultsEmpty: $("results-empty"),
   downloads: $("downloads"),
   downloadsTitle: $("downloads-title"),
   jobList: $("job-list"),
@@ -173,25 +183,83 @@ function showExtractError(message) {
   el.extractError.classList.toggle("hidden", !message);
 }
 
+// The input is a textarea so a multi-line paste of several links just works.
+// Accept newlines, spaces, or both, and drop duplicates.
+function parseUrls(raw) {
+  const seen = new Set();
+  const urls = [];
+  for (const token of raw.split(/\s+/)) {
+    const url = token.trim();
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    urls.push(url);
+  }
+  return urls;
+}
+
+function looksLikeUrl(text) {
+  try {
+    return ["http:", "https:"].includes(new URL(text).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** Run tasks with a bounded number in flight, preserving per-task failures. */
+async function pooled(items, limit, worker) {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+}
+
 async function extract(event) {
-  event.preventDefault();
-  const url = el.url.value.trim();
-  if (!url) return;
+  event?.preventDefault();
+  const urls = parseUrls(el.url.value);
+  if (!urls.length) return;
 
   showExtractError("");
+  el.url.value = "";
+  autoGrow();
+
+  // Newest first: with several extractions on screen the one just added should
+  // not be somewhere below the fold.
+  const pending = urls.map((url) => ({
+    id: `x${nextExtractionId++}`,
+    url,
+    status: "pending",
+    response: null,
+    error: null,
+  }));
+  state.extractions.unshift(...pending);
+  renderResults();
+
   el.extractButton.disabled = true;
-  el.extractButton.textContent = "Extracting…";
-  try {
-    state.extraction = await api("/extract", { method: "POST", body: { url } });
+  el.extractButton.textContent = urls.length > 1 ? `Extracting ${urls.length}…` : "Extracting…";
+
+  await pooled(pending, EXTRACT_CONCURRENCY, async (entry) => {
+    try {
+      entry.response = await api("/extract", { method: "POST", body: { url: entry.url } });
+      entry.status = "ok";
+    } catch (error) {
+      // One bad link must not discard the others' results.
+      entry.status = "error";
+      entry.error = error.detail ? `${error.message} (${error.detail})` : error.message;
+    }
     renderResults();
-  } catch (error) {
-    state.extraction = null;
-    el.results.replaceChildren();
-    showExtractError(error.detail ? `${error.message} (${error.detail})` : error.message);
-  } finally {
-    el.extractButton.disabled = false;
-    el.extractButton.textContent = "Extract";
-  }
+  });
+
+  el.extractButton.disabled = false;
+  el.extractButton.textContent = "Extract";
+}
+
+function dismissExtraction(id) {
+  state.extractions = state.extractions.filter((e) => e.id !== id);
+  renderResults();
 }
 
 function videoCard(video) {
@@ -220,34 +288,80 @@ function videoCard(video) {
 
 function renderResults() {
   el.results.replaceChildren();
-  const data = state.extraction;
-  if (!data) return;
+  el.resultsEmpty.classList.toggle("hidden", state.extractions.length > 0);
 
-  if (data.kind === "video") {
-    el.results.append(videoCard(data.video));
-  } else {
-    const playlist = data.playlist;
-    const head = $("tpl-playlist-head").content.cloneNode(true);
-    head.querySelector(".playlist-title").textContent = playlist.title;
-    const bits = [`${playlist.entry_count} videos`];
-    if (playlist.uploader) bits.unshift(playlist.uploader);
-    if (playlist.truncated) bits.push(`truncated to ${playlist.entry_count}`);
-    head.querySelector(".playlist-meta").textContent = bits.join(" · ");
-
-    head.querySelector(".download-all").addEventListener("click", () => {
-      const entries = playlist.entries.filter((e) => e.url);
-      if (
-        entries.length > CONFIRM_ABOVE &&
-        !confirm(`This will queue ${entries.length} downloads. Continue?`)
-      ) {
-        return;
-      }
-      enqueue(entries, playlist.title);
-    });
-    el.results.append(head);
-    for (const entry of playlist.entries) el.results.append(videoCard(entry));
+  for (const entry of state.extractions) {
+    el.results.append(extractionCard(entry));
   }
   syncResultButtons();
+}
+
+function extractionCard(entry) {
+  const node = $("tpl-extraction").content.cloneNode(true);
+  const section = node.querySelector(".extraction");
+  section.dataset.extraction = entry.id;
+
+  const spinner = node.querySelector(".extraction-spinner");
+  spinner.classList.toggle("hidden", entry.status !== "pending");
+
+  const title = node.querySelector(".extraction-title");
+  const urlLine = node.querySelector(".extraction-url");
+  urlLine.textContent = entry.url;
+  urlLine.title = entry.url;
+
+  node
+    .querySelector(".extraction-dismiss")
+    .addEventListener("click", () => dismissExtraction(entry.id));
+
+  const errorSlot = node.querySelector(".extraction-error");
+  const body = node.querySelector(".extraction-body");
+
+  if (entry.status === "pending") {
+    title.textContent = "Extracting…";
+    return node;
+  }
+
+  if (entry.status === "error") {
+    section.classList.add("is-error");
+    title.textContent = "Could not extract";
+    errorSlot.textContent = entry.error;
+    errorSlot.classList.remove("hidden");
+    return node;
+  }
+
+  const data = entry.response;
+  if (data.kind === "video") {
+    title.textContent = data.video.title;
+    body.append(videoCard(data.video));
+    return node;
+  }
+
+  const playlist = data.playlist;
+  title.textContent = playlist.title;
+  // Playlists span the full row; single videos are free to share columns.
+  section.classList.add("is-playlist");
+
+  const head = $("tpl-playlist-head").content.cloneNode(true);
+  head.querySelector(".playlist-title").textContent = playlist.title;
+  const bits = [`${playlist.entry_count} videos`];
+  if (playlist.uploader) bits.unshift(playlist.uploader);
+  if (playlist.truncated) bits.push(`truncated to ${playlist.entry_count}`);
+  head.querySelector(".playlist-meta").textContent = bits.join(" · ");
+
+  head.querySelector(".download-all").addEventListener("click", () => {
+    const entries = playlist.entries.filter((e) => e.url);
+    if (
+      entries.length > CONFIRM_ABOVE &&
+      !confirm(`This will queue ${entries.length} downloads. Continue?`)
+    ) {
+      return;
+    }
+    enqueue(entries, playlist.title);
+  });
+
+  body.append(head);
+  for (const video of playlist.entries) body.append(videoCard(video));
+  return node;
 }
 
 // Entries of a generic-extractor playlist all share the containing page URL,
@@ -367,13 +481,21 @@ function renderJob(job) {
       const current = state.jobs.get(job.id);
       navigator.clipboard?.writeText(current.output_path || "");
     });
+    wireRename(node, job.id);
     el.jobList.append(node);
   }
 
-  const label = job.title || job.filename || job.url;
-  const title = node.querySelector(".job-title");
-  title.textContent = label;
-  title.title = label;
+  // Skip the whole title row while this job's rename box is open, or the
+  // 750ms poll would wipe what is being typed mid-keystroke.
+  const editing = state.editingJob === job.id;
+  if (!editing) {
+    const label = job.desired_filename || job.title || job.filename || job.url;
+    const title = node.querySelector(".job-title");
+    title.textContent = label;
+    title.title = label;
+  }
+  node.querySelector(".job-head").classList.toggle("hidden", editing);
+  node.querySelector(".job-rename").classList.toggle("hidden", !editing);
 
   const chip = node.querySelector(".job-chip");
   chip.textContent = job.cancelling && !TERMINAL.has(job.status) ? "cancelling…" : job.status;
@@ -392,6 +514,9 @@ function renderJob(job) {
   node.querySelector(".job-remove").classList.toggle("hidden", !terminal);
   node.querySelector(".job-retry").classList.toggle("hidden", job.status !== "failed");
   node.querySelector(".job-copy").classList.toggle("hidden", !job.output_path);
+  // Nothing to name on a failed or cancelled job — there is no file.
+  const renameable = job.status === "completed" || !terminal;
+  node.querySelector(".job-rename-open").classList.toggle("hidden", editing || !renameable);
 
   const error = node.querySelector(".job-error");
   const text = job.error || job.warnings.join(" ");
@@ -399,11 +524,84 @@ function renderJob(job) {
   error.classList.toggle("hidden", !text);
 }
 
+// -- rename ----------------------------------------------------------------
+//
+// The name is applied when the download finishes. While a job is running there
+// is no stable file to move yet — yt-dlp is still writing per-stream .part
+// files — so the server records the wish and renames on completion.
+
+function wireRename(node, jobId) {
+  const form = node.querySelector(".job-rename");
+  const input = node.querySelector(".job-rename-input");
+  const errorSlot = node.querySelector(".job-rename-error");
+
+  const close = () => {
+    if (state.editingJob === jobId) state.editingJob = null;
+    errorSlot.classList.add("hidden");
+    renderJobs();
+    schedulePoll(0);
+  };
+
+  node.querySelector(".job-rename-open").addEventListener("click", () => {
+    const current = state.jobs.get(jobId);
+    if (!current) return;
+    // Seed with the current name minus its extension: the extension always
+    // comes from the file, so offering it up for editing would be a lie.
+    const base = current.desired_filename || stripExtension(current.filename) || current.title || "";
+    state.editingJob = jobId;
+    renderJobs();
+    // renderJobs re-runs render, so re-query rather than reusing `input`.
+    const live = el.jobList.querySelector(`[data-job="${jobId}"] .job-rename-input`);
+    if (live) {
+      live.value = base;
+      live.focus();
+      live.select();
+    }
+  });
+
+  node.querySelector(".job-rename-cancel").addEventListener("click", close);
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const live = el.jobList.querySelector(`[data-job="${jobId}"] .job-rename-input`);
+    const value = (live?.value || "").trim();
+    if (!value) return;
+    try {
+      const updated = await api(`/jobs/${jobId}/rename`, {
+        method: "POST",
+        body: { filename: value },
+      });
+      trackJob(updated);
+      close();
+    } catch (error) {
+      const slot = el.jobList.querySelector(`[data-job="${jobId}"] .job-rename-error`);
+      if (slot) {
+        slot.textContent = error.message;
+        slot.classList.remove("hidden");
+      }
+    }
+  });
+}
+
+function stripExtension(name) {
+  if (!name) return "";
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
 function renderJobs() {
   const jobs = [...state.jobs.values()].sort((a, b) =>
     a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0,
   );
   el.downloads.classList.toggle("hidden", jobs.length === 0);
+  document.body.classList.toggle("has-downloads", jobs.length > 0);
 
   const present = new Set(jobs.map((j) => j.id));
   for (const node of [...el.jobList.children]) {
@@ -517,7 +715,99 @@ $("downloads-toggle").addEventListener("click", () => {
   $("downloads-toggle").setAttribute("aria-expanded", String(!collapsed));
 });
 
+// -- url input: growing textarea, Enter to submit --------------------------
+
+function autoGrow() {
+  el.url.style.height = "auto";
+  // Cap it so a 200-line paste does not push the page off screen.
+  el.url.style.height = `${Math.min(el.url.scrollHeight, 200)}px`;
+  el.url.style.overflowY = el.url.scrollHeight > 200 ? "auto" : "hidden";
+}
+
+el.url.addEventListener("input", autoGrow);
+
+el.url.addEventListener("keydown", (event) => {
+  // A textarea does not submit on Enter the way an input does, and losing that
+  // would be a regression for the single-link case. Shift+Enter still adds a
+  // line, for pasting several by hand.
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    extract();
+  }
+});
+
 el.form.addEventListener("submit", extract);
+
+// -- clipboard -------------------------------------------------------------
+//
+// Reading the clipboard is far less uniform than writing it:
+//   Chrome/Edge  a `clipboard-read` permission, promptable and queryable
+//   Firefox      the browser shows its own paste confirmation each time
+//   Safari       same, and the permission API does not know the name
+//   plain HTTP   not a secure context, so readText does not exist at all
+//     (which is exactly the case when a phone loads this over the LAN)
+//
+// So: an explicit Paste button everywhere it is possible, and a silent
+// auto-fill only where we can tell the permission was already granted.
+// Firing readText() on every click would mean a paste popup on every click in
+// Firefox and Safari.
+
+const canReadClipboard = () => typeof navigator.clipboard?.readText === "function";
+
+async function readClipboardUrl() {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    return looksLikeUrl(text.split(/\s+/)[0]) ? text : null;
+  } catch {
+    // Denied, dismissed, or unsupported — all equally "nothing to paste".
+    return null;
+  }
+}
+
+function fillFromClipboard(text) {
+  if (!text) return false;
+  el.url.value = text;
+  autoGrow();
+  // Selected, so one keystroke replaces it if it was not what they wanted.
+  el.url.select();
+  return true;
+}
+
+async function clipboardAlreadyGranted() {
+  try {
+    const status = await navigator.permissions.query({ name: "clipboard-read" });
+    return status.state === "granted";
+  } catch {
+    // Firefox and Safari throw on the unknown permission name. That is the
+    // signal to stay quiet rather than trigger their paste prompt unasked.
+    return false;
+  }
+}
+
+if (canReadClipboard()) {
+  el.pasteButton.classList.remove("hidden");
+
+  el.pasteButton.addEventListener("click", async () => {
+    const text = await readClipboardUrl();
+    if (!fillFromClipboard(text)) {
+      showExtractError("The clipboard does not contain a link.");
+      setTimeout(() => showExtractError(""), 2500);
+    }
+  });
+
+  el.url.addEventListener("click", async () => {
+    // Only ever fill an empty box, and only when this costs the user nothing:
+    // no prompt, no popup, nothing typed to overwrite.
+    if (el.url.value.trim()) return;
+    if (!(await clipboardAlreadyGranted())) return;
+    if (el.url.value.trim()) return; // may have been typed into while awaiting
+    fillFromClipboard(await readClipboardUrl());
+  });
+}
+
+// Paste needs no permission at all and is what actually works on a phone.
+// Multi-line text lands in the textarea by itself; this only resizes it.
+el.url.addEventListener("paste", () => setTimeout(autoGrow, 0));
 
 el.preset.addEventListener("change", () => {
   if (state.config?.allow_runtime_config) {
@@ -528,6 +818,8 @@ el.preset.addEventListener("change", () => {
 // -- boot ------------------------------------------------------------------
 
 (async function start() {
+  autoGrow();
+  renderResults();
   await Promise.all([loadConfig(), loadHealth()]);
   await refreshJobs().catch(() => {});
   schedulePoll(POLL_IDLE_MS);

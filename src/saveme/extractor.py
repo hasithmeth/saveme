@@ -8,6 +8,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
+from .coerce import as_int
 from .config import Settings
 from .errors import ExtractionFailedError, InvalidURLError, SaveMeError, map_ytdlp_error
 from .models import ExtractResponse, FormatSummary, PlaylistInfo, VideoInfo
@@ -97,8 +98,11 @@ def summarize_formats(formats: list[Any]) -> list[FormatSummary]:
                 fps=item.get("fps"),
                 vcodec=item.get("vcodec"),
                 acodec=item.get("acodec"),
-                filesize=item.get("filesize"),
-                filesize_approx=item.get("filesize_approx"),
+                # Extractors set these with parse_filesize()/float_or_none(),
+                # both of which return floats -- straight into an `int | None`
+                # pydantic field. Uncoerced, one such format 500s /api/extract.
+                filesize=as_int(item.get("filesize")),
+                filesize_approx=as_int(item.get("filesize_approx")),
                 tbr=item.get("tbr"),
             )
         )

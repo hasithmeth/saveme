@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -20,8 +21,9 @@ from .config import (
 )
 from .errors import ConfigError, JobConflictError
 from .extractor import Extractor
+from .filenames import is_case_only_change, sanitize_stem, target_for
 from .formats import PRESET_LABELS, requires_ffmpeg
-from .jobs import TERMINAL, JobManager
+from .jobs import TERMINAL, JobManager, JobStatus
 from .models import (
     ClearedResponse,
     ConfigResponse,
@@ -37,6 +39,7 @@ from .models import (
     PathCheckRequest,
     PathCheckResponse,
     PresetOption,
+    RenameRequest,
 )
 from .system import FFmpegInfo, detect_ffmpeg, ytdlp_version
 
@@ -169,6 +172,60 @@ async def get_job(job_id: str, jobs: JobsDep) -> JobView:
 @router.post("/jobs/{job_id}/cancel", response_model=JobView, status_code=202)
 async def cancel_job(job_id: str, jobs: JobsDep) -> JobView:
     return jobs.cancel(job_id)
+
+
+@router.post("/jobs/{job_id}/rename", response_model=JobView)
+async def rename_job(
+    job_id: str, payload: RenameRequest, jobs: JobsDep, settings: SettingsDep
+) -> JobView:
+    """Set the name the finished file should have.
+
+    While a job is running there is no stable file to move yet — the download
+    is still writing per-stream `.part` files — so the name is recorded and
+    applied by the downloader once the file exists. On an already-completed job
+    the file is renamed on disk right here.
+    """
+    job = jobs.get_job(job_id)
+
+    if job.status in {JobStatus.FAILED, JobStatus.CANCELLED}:
+        raise JobConflictError(f"Job is {job.status.value}; there is no file to rename.")
+
+    if not job.is_terminal or not job.output_path:
+        # Validate now so a bad name is rejected while the user is looking at
+        # it, rather than being silently dropped at completion.
+        sanitize_stem(payload.filename)
+        return jobs.rename(job_id, desired_filename=payload.filename)
+
+    current = Path(job.output_path)
+    target = target_for(current, payload.filename)
+
+    resolved = target.resolve()
+    if not resolved.is_relative_to(settings.download_dir.resolve()):
+        raise ConfigError(
+            "That name would put the file outside the download directory.",
+            code="path_escape",
+            status_code=403,
+        )
+
+    if not current.exists():
+        raise JobConflictError("The downloaded file is no longer where it was saved.")
+
+    if resolved.exists() and not is_case_only_change(current.resolve(), resolved):
+        raise JobConflictError(f"{resolved.name} already exists in that folder.")
+
+    # Filesystem work happens outside the manager lock on purpose: `update()`
+    # is documented as no-I/O because it runs on every progress tick.
+    try:
+        os.replace(current, resolved)
+    except OSError as exc:
+        raise JobConflictError(f"Could not rename the file: {exc.strerror or exc}") from exc
+
+    return jobs.rename(
+        job_id,
+        desired_filename=payload.filename,
+        filename=resolved.name,
+        output_path=str(resolved),
+    )
 
 
 @router.delete("/jobs/{job_id}", status_code=204)

@@ -59,6 +59,11 @@ class Job:
     eta: int | None = None
     phase: str | None = None
     filename: str | None = None
+    # What the *user* asked the finished file to be called. Deliberately not a
+    # reuse of `filename`: the progress hook overwrites that every tick with a
+    # transient per-stream basename, and _cleanup_partials globs on it, so
+    # overwriting it would make a later cancel leak .part files.
+    desired_filename: str | None = None
     output_path: str | None = None
     error: str | None = None
     error_code: str | None = None
@@ -92,6 +97,7 @@ class Job:
             eta=self.eta,
             phase=self.phase,
             filename=self.filename,
+            desired_filename=self.desired_filename,
             output_path=self.output_path,
             error=self.error,
             error_code=self.error_code,
@@ -359,6 +365,37 @@ class JobManager:
         if job is None:
             raise JobNotFoundError(f"No job with id {job_id}.")
         return job
+
+    def rename(
+        self,
+        job_id: str,
+        *,
+        desired_filename: str | None = None,
+        filename: str | None = None,
+        output_path: str | None = None,
+    ) -> JobView:
+        """Record a rename. Does no filesystem work — the caller does that first.
+
+        Deliberately not routed through `update()`, which is documented as
+        no-I/O *and* silently no-ops on terminal jobs — so a completed job (the
+        one case where a rename actually moves a file) would quietly do nothing
+        and still return 200.
+
+        The `_bump` is what makes the change visible: the UI polls with
+        `since_version`, so an unbumped job is one the client never re-fetches.
+        """
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                raise JobNotFoundError(f"No job with id {job_id}.")
+            if desired_filename is not None:
+                job.desired_filename = desired_filename
+            if filename is not None:
+                job.filename = filename
+            if output_path is not None:
+                job.output_path = output_path
+            self._bump(job)
+            return job.to_view()
 
     # -- control -----------------------------------------------------------
 
