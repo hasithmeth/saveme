@@ -13,8 +13,20 @@
     <div class="topbar-right">
       <span id="health-pill" class="pill pill-unknown" title="Service status">checking&hellip;</span>
       <button id="settings-toggle" class="ghost" aria-expanded="false">Settings</button>
+      <!-- Hidden until /api/health says saveme owns its own server; under an
+           externally managed uvicorn there is nothing for it to stop. -->
+      <button id="quit-button" class="ghost hidden" title="Stop saveme">Quit</button>
     </div>
   </header>
+
+  <!-- Replaces the page once the server is gone: the tab outlives the process,
+       and a UI that silently stops responding reads as a crash. -->
+  <div id="stopped-overlay" class="overlay hidden" role="alertdialog" aria-modal="true">
+    <div class="overlay-card">
+      <h2>saveme has stopped</h2>
+      <p>You can close this tab.</p>
+    </div>
+  </div>
 
   <!-- Not dismissible while it applies: without ffmpeg, quality silently
        degrades to pre-merged formats, so this is actionable, not noise. -->

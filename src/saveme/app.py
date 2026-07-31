@@ -18,7 +18,8 @@ from . import __version__
 from .api import router as api_router
 from .config import ConfigState, build_config, validate_download_dir
 from .errors import SaveMeError, sanitize_message
-from .middleware import LocalOriginMiddleware
+from .lifecycle import ClientRegistry
+from .middleware import LocalOriginMiddleware, LocalOriginPolicy
 from .resources import log_file, static_dir
 from .system import detect_ffmpeg
 
@@ -114,9 +115,21 @@ def create_app(config: ConfigState | None = None) -> FastAPI:
         manager = JobManager(settings=settings, ffmpeg=app.state.ffmpeg)
         app.state.jobs = manager
         await manager.start()
+
+        clients = ClientRegistry(
+            grace_seconds=settings.idle_exit_grace_seconds,
+            # Closing the window mid-download finishes the download. Anything
+            # else throws away work the user asked for.
+            is_busy=lambda: manager.active_count > 0,
+            request_exit=app.state.request_shutdown,
+            enabled=settings.exit_when_idle,
+        )
+        app.state.clients = clients
+        await clients.start()
         try:
             yield
         finally:
+            await clients.stop()
             await manager.shutdown()
 
     app = FastAPI(
@@ -126,6 +139,14 @@ def create_app(config: ConfigState | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.config = state
+    # Filled in by cli.main, which owns the uvicorn Server and is therefore the
+    # only place that can actually stop it. Stays None under an externally
+    # managed server (`uvicorn saveme.app:app`), where quitting is not ours to
+    # do; /api/health reports that so the UI can hide the Quit button.
+    app.state.request_shutdown = None
+    # The WebSocket route has to run the Host/Origin checks itself; middleware
+    # never sees a socket. See LocalOriginPolicy.
+    app.state.origin_policy = LocalOriginPolicy(settings)
 
     app.add_middleware(LocalOriginMiddleware, settings=settings)
 

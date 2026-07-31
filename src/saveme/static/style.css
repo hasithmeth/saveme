@@ -570,3 +570,31 @@ body.has-downloads main { padding-bottom: 240px; }
   .urlbar #url-input { min-height: 48px; }
   .job-buttons { gap: 8px; }
 }
+
+/* -- stopped overlay ---------------------------------------------------- */
+
+/* Covers everything: once the server is gone every control on the page is
+   dead, so leaving them visible-but-broken is worse than hiding them. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.overlay-card {
+  max-width: 420px;
+  padding: 28px 32px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.overlay-card h2 { margin: 0 0 8px; font-size: 18px; }
+.overlay-card p { margin: 0; color: var(--muted); }

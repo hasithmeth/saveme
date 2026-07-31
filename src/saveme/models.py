@@ -225,6 +225,13 @@ class HealthResponse(BaseModel):
     download_dir: str
     download_dir_writable: bool
     active_jobs: int = 0
+    # False when saveme does not own the server process (`uvicorn saveme.app:app`),
+    # so the UI can hide a Quit button that could not work.
+    can_quit: bool = False
+
+
+class QuitResponse(BaseModel):
+    stopping: bool
 
 
 class ErrorResponse(BaseModel):

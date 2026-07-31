@@ -151,12 +151,25 @@ def main(argv: list[str] | None = None) -> int:
                 log_level=settings.log_level.lower(),
             )
         else:
-            uvicorn.run(
-                create_app(state),
-                host=settings.host,
-                port=settings.port,
-                log_level=settings.log_level.lower(),
+            # Server rather than uvicorn.run(): the Quit button and the idle
+            # watchdog both need a handle to stop this, and `should_exit` is
+            # the only way that works the same on Windows -- os.kill(SIGINT)
+            # does not, and there is no console there to deliver a Ctrl-C to.
+            application = create_app(state)
+            server = uvicorn.Server(
+                uvicorn.Config(
+                    application,
+                    host=settings.host,
+                    port=settings.port,
+                    log_level=settings.log_level.lower(),
+                )
             )
+
+            def request_shutdown() -> None:
+                server.should_exit = True
+
+            application.state.request_shutdown = request_shutdown
+            server.run()
     except OSError as exc:
         return _fatal(
             f"Could not listen on {settings.host}:{settings.port} — "
