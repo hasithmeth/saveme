@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -223,11 +224,14 @@ def test_unknown_error_keeps_its_message() -> None:
 # -- message sanitization --------------------------------------------------
 
 
-def test_home_paths_are_stripped() -> None:
-    home = Path("/home/alice")
-    msg = sanitize_message("failed reading /home/alice/cookies.txt", home=home)
-    assert "/home/alice" not in msg
-    assert "~/cookies.txt" in msg
+def test_home_paths_are_stripped(tmp_path: Path) -> None:
+    # Built from the platform's own anchor rather than a "/home/alice" literal:
+    # on Windows that literal str()s back with backslashes, so the substring
+    # replacement inside sanitize_message could never match the message text.
+    home = Path(tmp_path.anchor) / "home" / "alice"
+    msg = sanitize_message(f"failed reading {home / 'cookies.txt'}", home=home)
+    assert str(home) not in msg
+    assert f"~{os.sep}cookies.txt" in msg
 
 
 def test_long_messages_are_truncated() -> None:

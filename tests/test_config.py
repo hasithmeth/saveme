@@ -35,7 +35,12 @@ skip_as_root = pytest.mark.skipif(
 
 
 def test_expands_tilde(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # expanduser() reads HOME on POSIX but USERPROFILE (then HOMEDRIVE +
+    # HOMEPATH) on Windows, and it never consults Path.home(). Patching HOME
+    # alone leaves "~" expanding to the real profile directory on Windows,
+    # which is outside `root` and so raises instead of resolving.
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     resolved = validate_download_dir("~/media", root=tmp_path)
     assert resolved == (tmp_path / "media").resolve()
