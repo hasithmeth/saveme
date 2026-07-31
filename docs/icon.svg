@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="saveme">
+  <title>saveme</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#3fa0ff"/>
+      <stop offset="1" stop-color="#0a5fdc"/>
+    </linearGradient>
+    <clipPath id="band">
+      <rect x="218" y="168" width="598" height="106" rx="30"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+
+  <!-- Clapperboard: the striped band and the body are one white mass, drawn as
+       two shapes so the stripes can be clipped to the band alone. -->
+  <g fill="#fff">
+    <rect x="218" y="168" width="598" height="106" rx="30"/>
+    <rect x="218" y="258" width="598" height="416" rx="46"/>
+  </g>
+  <g clip-path="url(#band)" fill="url(#bg)">
+    <path d="M262 168h74l-58 106h-74z"/>
+    <path d="M416 168h74l-58 106h-74z"/>
+    <path d="M570 168h74l-58 106h-74z"/>
+    <path d="M724 168h74l-58 106h-74z"/>
+  </g>
+
+  <!-- Corners are rounded by stroking each shape in its own fill, which keeps
+       the geometry readable instead of a wall of arc commands. -->
+  <path d="M454 392 582 466 454 540z"
+        fill="url(#bg)" stroke="url(#bg)" stroke-width="30" stroke-linejoin="round"/>
+
+  <!-- Arrow and tray: the shaft deliberately overlaps the clapper body, so the
+       two read as one silhouette the way the app icon does. -->
+  <path d="M458 608h108v150h72L512 878 386 758h72z"
+        fill="#fff" stroke="#fff" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M320 812v78a44 44 0 0 0 44 44h296a44 44 0 0 0 44-44v-78"
+        fill="none" stroke="#fff" stroke-width="36" stroke-linecap="round"/>
+</svg>

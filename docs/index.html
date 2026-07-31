@@ -1,0 +1,1221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>saveme — a local video downloader built on yt-dlp</title>
+<meta name="description" content="Free, open-source video downloader for Windows, macOS and Linux. Paste a link, pick a quality, download. Powered by yt-dlp with 1,750+ supported sites, including adult and NSFW streaming platforms. Runs entirely on your own machine — no account, no ads, no telemetry.">
+<link rel="canonical" href="https://hasithmeth.github.io/saveme/">
+<meta name="theme-color" content="#0d1017">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="saveme">
+<meta property="og:url" content="https://hasithmeth.github.io/saveme/">
+<meta property="og:title" content="saveme — a local video downloader built on yt-dlp">
+<meta property="og:description" content="Paste a link, pick a quality, download. 1,750+ supported sites via yt-dlp. Runs on your machine — no account, no ads, no telemetry. Windows, macOS, Linux.">
+<meta property="og:image" content="https://hasithmeth.github.io/saveme/saveme-512.png">
+<meta property="og:image:alt" content="The saveme app icon: a white clapperboard with a download arrow.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="saveme — a local video downloader built on yt-dlp">
+<meta name="twitter:description" content="Paste a link, pick a quality, download. 1,750+ supported sites via yt-dlp. Runs on your machine — no account, no ads, no telemetry.">
+<meta name="twitter:image" content="https://hasithmeth.github.io/saveme/saveme-512.png">
+
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="saveme-512.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "saveme",
+      "applicationCategory": "MultimediaApplication",
+      "applicationSubCategory": "Video downloader",
+      "operatingSystem": "Windows 10, Windows 11, macOS 11+, Linux",
+      "url": "https://hasithmeth.github.io/saveme/",
+      "downloadUrl": "https://github.com/hasithmeth/saveme/releases/latest",
+      "softwareHelp": "https://github.com/hasithmeth/saveme#readme",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "description": "A local-first video downloader built on yt-dlp. Paste a URL, see the available formats, click download. Supports over 1,750 sites, playlists and channels. Runs entirely on your own machine.",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "featureList": [
+        "Download video or audio from 1,750+ sites via yt-dlp",
+        "Playlists and channels listed entry by entry",
+        "Several links at once, queued and downloaded in parallel",
+        "MP4 quality presets and MP3 / M4A audio extraction",
+        "Rename downloads while they are still running",
+        "Cookie support for sites that need a signed-in session",
+        "Browser TLS impersonation for sites that reject non-browser clients",
+        "Runs on localhost — no account, no ads, no telemetry"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Which sites does saveme support?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Whatever yt-dlp supports — over 1,750 site extractors, covering mainstream video platforms, social networks, news outlets, broadcasters, music and podcast hosts, education platforms, live streams and adult tube sites. saveme adds no allowlist and no blocklist of its own."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does saveme work with adult or NSFW streaming sites?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. yt-dlp ships dedicated extractors for adult tube and cam sites, and saveme passes every URL straight through without inspecting or filtering it. Sites that gate content behind a login work once you supply a cookies file. Because saveme runs on your own machine and sends nothing to any server of ours, no third party sees which URLs you paste. You must be of legal age and you are responsible for complying with each site's terms."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is saveme free?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes — free and open source under the MIT licence, with no ads, no telemetry, no account and no paid tier. Tips are welcome at ko-fi.com/hasithj but nothing is gated behind them."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need to install Python, yt-dlp or ffmpeg?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. The desktop downloads are self-contained: CPython, yt-dlp and a static ffmpeg/ffprobe pair are inside the archive. Unpack it and run it. Installing from source is an option if you prefer to upgrade yt-dlp yourself."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "A URL that used to work now fails. What do I do?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sites break extractors constantly, and a packaged build pins the yt-dlp version it shipped with. Download a newer release — one is built automatically every month — or, if you run from source, upgrade yt-dlp with 'uv lock --upgrade-package yt-dlp && uv sync'."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does saveme upload anything or track what I download?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. It binds to 127.0.0.1, has no analytics, no crash reporting and no account system. The only network traffic is the requests yt-dlp makes to the site you asked about, straight from your machine."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+/* ── tokens ─────────────────────────────────────────────────────────────
+   The palette continues the app's own: the accent is the blue from the
+   clapperboard icon, the neutrals are cooled toward it rather than grey. */
+:root {
+  color-scheme: light dark;
+
+  --ground:    #f6f7f9;
+  --surface:   #ffffff;
+  --surface-2: #eef1f5;
+  --hairline:  #dce0e7;
+  --text:      #161a20;
+  --muted:     #5b6472;
+  --accent:    #2050c8;
+  --accent-2:  #1a41a5;
+  --on-accent: #ffffff;
+  --signal:    #1a7f37;
+  --caution:   #9a6700;
+  --glow:      rgba(32, 80, 200, .10);
+
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  --spine: 1120px;
+  --prose: 68ch;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground:    #0d1017;
+    --surface:   #151922;
+    --surface-2: #1c212c;
+    --hairline:  #252b37;
+    --text:      #e7eaf0;
+    --muted:     #96a0b0;
+    --accent:    #4f8cff;
+    --accent-2:  #7aabff;
+    --on-accent: #08101f;
+    --signal:    #3fb950;
+    --caution:   #d29922;
+    --glow:      rgba(79, 140, 255, .14);
+  }
+}
+
+/* The viewer's own toggle stamps data-theme on <html> and must win both ways. */
+:root[data-theme="light"] {
+  --ground: #f6f7f9; --surface: #ffffff; --surface-2: #eef1f5;
+  --hairline: #dce0e7; --text: #161a20; --muted: #5b6472;
+  --accent: #2050c8; --accent-2: #1a41a5; --on-accent: #ffffff;
+  --signal: #1a7f37; --caution: #9a6700; --glow: rgba(32, 80, 200, .10);
+}
+:root[data-theme="dark"] {
+  --ground: #0d1017; --surface: #151922; --surface-2: #1c212c;
+  --hairline: #252b37; --text: #e7eaf0; --muted: #96a0b0;
+  --accent: #4f8cff; --accent-2: #7aabff; --on-accent: #08101f;
+  --signal: #3fb950; --caution: #d29922; --glow: rgba(79, 140, 255, .14);
+}
+
+/* ── base ──────────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 400 17px/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { color: var(--accent-2); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+img { max-width: 100%; }
+
+h2, h3, h4 { text-wrap: balance; }
+
+h2 {
+  font: 700 clamp(26px, 3.6vw, 36px)/1.15 var(--sans);
+  letter-spacing: -.022em;
+  margin: 0 0 .5em;
+}
+
+h3 {
+  font: 650 20px/1.3 var(--sans);
+  letter-spacing: -.012em;
+  margin: 2.2em 0 .4em;
+}
+
+h4 {
+  font: 600 16px/1.35 var(--sans);
+  letter-spacing: -.006em;
+  margin: 1.8em 0 .3em;
+}
+
+p { margin: 0 0 1.05em; }
+
+code {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  padding: .1em .38em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 1.1em 0;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.6;
+}
+pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+
+/* ── layout spine ──────────────────────────────────────────────────────── */
+.spine {
+  width: 100%;
+  max-width: var(--spine);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.prose { max-width: var(--prose); }
+
+section.band {
+  padding-block: clamp(52px, 8vw, 88px);
+  border-top: 1px solid var(--hairline);
+}
+
+.eyebrow {
+  font: 500 12px/1 var(--mono);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 14px;
+  display: block;
+}
+
+/* ── top bar ───────────────────────────────────────────────────────────── */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--ground) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.topbar .spine {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 58px;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 17px/1 var(--mono);
+  letter-spacing: -.02em;
+  color: var(--text);
+  text-decoration: none;
+  margin-right: auto;
+}
+.wordmark img { width: 24px; height: 24px; border-radius: 6px; }
+
+.topnav {
+  display: flex;
+  gap: 20px;
+  font-size: 14.5px;
+}
+.topnav a { color: var(--muted); text-decoration: none; }
+.topnav a:hover { color: var(--text); }
+
+@media (max-width: 760px) { .topnav { display: none; } }
+
+/* ── buttons ───────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font: 550 14.5px/1 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+.btn:active { transform: translateY(1px); }
+
+.btn-solid { background: var(--accent); color: var(--on-accent); }
+.btn-solid:hover { background: var(--accent-2); color: var(--on-accent); }
+
+.btn-quiet {
+  background: var(--surface);
+  border-color: var(--hairline);
+  color: var(--text);
+}
+.btn-quiet:hover { border-color: var(--accent); color: var(--text); }
+
+/* ── hero ──────────────────────────────────────────────────────────────── */
+.hero {
+  position: relative;
+  padding-block: clamp(48px, 8vw, 92px) clamp(40px, 6vw, 72px);
+  overflow: hidden;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -40% 30% auto -10%;
+  height: 620px;
+  background: radial-gradient(closest-side, var(--glow), transparent 72%);
+  pointer-events: none;
+}
+
+.hero .spine { position: relative; }
+
+.hero-lede {
+  font: 700 clamp(38px, 6.4vw, 62px)/1.06 var(--sans);
+  letter-spacing: -.035em;
+  margin: 0 0 20px;
+  max-width: 16ch;
+}
+
+.hero-sub {
+  font-size: clamp(17px, 2vw, 20px);
+  color: var(--muted);
+  max-width: 56ch;
+  margin-bottom: 26px;
+}
+.hero-sub strong { color: var(--text); font-weight: 600; }
+
+.hero-cta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.hero-meta {
+  margin-top: 16px;
+  font: 400 13.5px/1.6 var(--mono);
+  color: var(--muted);
+}
+
+/* ── app replica ───────────────────────────────────────────────────────── */
+.replica {
+  margin-top: 44px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px -30px rgba(0, 0, 0, .55);
+}
+
+.replica-chrome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface-2);
+  font: 400 12.5px/1 var(--mono);
+  color: var(--muted);
+}
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--hairline); }
+.replica-url { margin-left: 6px; }
+
+.replica-body { padding: 18px; display: grid; gap: 14px; }
+
+.urlbox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--ground);
+  font-family: var(--mono);
+  font-size: 13.5px;
+  overflow-x: auto;
+}
+.urlbox span { color: var(--muted); white-space: nowrap; }
+.caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  background: var(--accent);
+  vertical-align: -.16em;
+  animation: blink 1.15s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.card {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 14px;
+  padding: 13px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface-2);
+  align-items: center;
+}
+
+.thumb {
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  opacity: .82;
+  position: relative;
+}
+.thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0;
+  height: 0;
+  border-left: 13px solid rgba(255, 255, 255, .92);
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+}
+
+.card-title { font-weight: 600; font-size: 14.5px; margin-bottom: 3px; }
+.card-meta {
+  font: 400 12.5px/1.5 var(--mono);
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.track {
+  margin-top: 9px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--hairline);
+  overflow: hidden;
+}
+.fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--signal);
+  width: 0;
+  animation: grow 2.4s .5s cubic-bezier(.22, .9, .3, 1) forwards;
+}
+@keyframes grow { to { width: 68%; } }
+
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 500 11.5px/1.5 var(--mono);
+  letter-spacing: .02em;
+}
+.tag-done { color: var(--signal); background: color-mix(in srgb, var(--signal) 15%, transparent); }
+.tag-run  { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill { animation: none; width: 68%; }
+  .caret { animation: none; }
+  .btn { transition: none; }
+}
+
+/* ── download grid ─────────────────────────────────────────────────────── */
+.platforms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 26px 0 18px;
+}
+
+.platform {
+  display: block;
+  padding: 16px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--surface);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.platform:hover { border-color: var(--accent); background: var(--surface-2); color: var(--text); }
+.platform b { display: block; font-size: 15.5px; font-weight: 600; margin-bottom: 3px; }
+.platform span { font: 400 12.5px/1.5 var(--mono); color: var(--muted); }
+
+/* ── feature rows ──────────────────────────────────────────────────────── */
+.rows { display: grid; gap: 0; margin-top: 8px; }
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: 8px 40px;
+  padding: 22px 0;
+  border-top: 1px solid var(--hairline);
+  align-items: start;
+}
+.row:last-child { border-bottom: 1px solid var(--hairline); }
+.row h3 { margin: 0; font-size: 17.5px; }
+.row p { margin: 0; color: var(--muted); font-size: 16px; max-width: 62ch; }
+.row p + p { margin-top: .7em; }
+
+@media (max-width: 700px) {
+  .row { grid-template-columns: 1fr; gap: 6px; }
+}
+
+/* ── tables ────────────────────────────────────────────────────────────── */
+.table-wrap { overflow-x: auto; margin: 1.2em 0; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  min-width: 480px;
+}
+th, td {
+  text-align: left;
+  padding: 10px 14px 10px 0;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+th {
+  font: 500 12px/1.4 var(--mono);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+td code { font-size: 13px; }
+
+/* ── callouts ──────────────────────────────────────────────────────────── */
+.note {
+  margin: 1.4em 0;
+  padding: 16px 18px;
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--surface);
+  font-size: 15.5px;
+}
+.note.caution { border-left-color: var(--caution); }
+.note p:last-child { margin-bottom: 0; }
+.note strong { font-weight: 650; }
+
+/* ── stats ─────────────────────────────────────────────────────────────── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  background: var(--hairline);
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  overflow: hidden;
+  margin: 26px 0;
+}
+.stat { background: var(--surface); padding: 18px 20px; }
+.stat b {
+  display: block;
+  font: 600 27px/1.1 var(--mono);
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 5px;
+}
+.stat span { font-size: 13.5px; color: var(--muted); }
+
+/* ── tip ───────────────────────────────────────────────────────────────── */
+.tip {
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: clamp(26px, 4vw, 40px);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  box-shadow: 0 0 0 6px var(--glow);
+}
+.tip h2 { margin-bottom: .3em; }
+.tip p { color: var(--muted); max-width: 56ch; }
+.tip .btn { margin-top: 12px; font-size: 16px; padding: 12px 22px; }
+
+/* ── footer ────────────────────────────────────────────────────────────── */
+footer {
+  border-top: 1px solid var(--hairline);
+  padding-block: 40px 56px;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+footer .links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 18px; }
+footer p { max-width: 74ch; font-size: 13.5px; line-height: 1.6; }
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 12px;
+  top: 12px;
+  z-index: 100;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 10px 16px;
+  border-radius: 8px;
+}
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="spine">
+    <a class="wordmark" href="#top">
+      <img src="icon.svg" alt="" width="24" height="24">
+      saveme
+    </a>
+    <nav class="topnav" aria-label="Sections">
+      <a href="#install">Install</a>
+      <a href="#usage">Usage</a>
+      <a href="#sites">Sites</a>
+      <a href="#help">Help</a>
+      <a href="#tip">Tip</a>
+    </nav>
+    <a class="btn btn-solid" href="https://github.com/hasithmeth/saveme/releases/latest">Download</a>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ── hero ──────────────────────────────────────────────────────────── -->
+<div class="hero" id="top">
+  <div class="spine">
+    <p class="eyebrow">Free · open source · runs on your machine</p>
+
+    <h1 class="hero-lede">Paste a link. Get the file.</h1>
+
+    <p class="hero-sub">
+      saveme is a video downloader built on <strong>yt-dlp</strong>. It opens in
+      your browser, but the server is on your own computer — nothing is uploaded,
+      no account is needed, and no one else sees what you download.
+    </p>
+
+    <div class="hero-cta">
+      <a class="btn btn-solid" href="#install">Download for free</a>
+      <a class="btn btn-quiet" href="https://github.com/hasithmeth/saveme">Source on GitHub</a>
+    </div>
+
+    <p class="hero-meta" id="release-line">
+      Windows · macOS · Linux — self-contained, nothing else to install
+    </p>
+
+    <!-- The product is the URL box and the cards it produces, so that is the
+         hero rather than a decorative graphic. -->
+    <div class="replica" role="img" aria-label="The saveme interface: a URL box with two result cards below it, one finished and one downloading at 68 percent.">
+      <div class="replica-chrome">
+        <i class="dot"></i><i class="dot"></i><i class="dot"></i>
+        <span class="replica-url">127.0.0.1:8765</span>
+      </div>
+      <div class="replica-body">
+        <div class="urlbox">
+          <span>https://&hellip;/watch?v=oHg5SJYRHA0<i class="caret"></i></span>
+        </div>
+
+        <div class="card">
+          <div class="thumb"></div>
+          <div>
+            <div class="card-title">Conference keynote — full recording</div>
+            <div class="card-meta">
+              <span>1080p</span><span>mp4</span><span>1:42:07</span>
+              <span class="tag tag-done">done</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="thumb"></div>
+          <div>
+            <div class="card-title">Playlist entry 4 of 12</div>
+            <div class="card-meta">
+              <span>720p</span><span>mp4</span><span>18.4 MiB/s</span>
+              <span class="tag tag-run">downloading</span>
+            </div>
+            <div class="track"><i class="fill"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── what it is ────────────────────────────────────────────────────── -->
+<section class="band" id="what">
+  <div class="spine">
+    <p class="eyebrow">What it does</p>
+    <h2>A front end for yt-dlp that behaves like an app</h2>
+    <p class="prose" style="color: var(--muted);">
+      yt-dlp is the best downloader there is and it is a command line tool.
+      saveme puts a page in front of it: paste, look at what is there, click.
+      Everything the downloader is good at is still there underneath.
+    </p>
+
+    <div class="rows">
+      <div class="row">
+        <h3>Many links at once</h3>
+        <p>
+          The URL box is a text area. Paste a block of links, one per line, and
+          press Extract — each is fetched independently and gets its own card, so
+          one dead link takes nothing else down with it. Three extract at a time;
+          the rest queue.
+        </p>
+      </div>
+      <div class="row">
+        <h3>Playlists and channels</h3>
+        <p>
+          A playlist or channel URL is listed entry by entry, so you can take one
+          video or all of them. Up to 500 entries by default, and the limit is a
+          setting.
+        </p>
+      </div>
+      <div class="row">
+        <h3>Quality presets, or audio only</h3>
+        <p>
+          Best available, capped at 1080p, capped at 720p, or strip the audio out
+          to MP3 or M4A. The caps are lenient on purpose — formats that do not
+          report a height are kept rather than filtered away, which is what causes
+          most spurious "requested format is not available" errors elsewhere.
+        </p>
+      </div>
+      <div class="row">
+        <h3>Rename while it downloads</h3>
+        <p>
+          Type the name you want at any point. Mid-download it is remembered and
+          applied when the file is finished; on a finished download the file moves
+          straight away. The extension is kept either way.
+        </p>
+      </div>
+      <div class="row">
+        <h3>Nothing phones home</h3>
+        <p>
+          No analytics, no crash reporting, no account, no update pings. The
+          server binds to <code>127.0.0.1</code> and the only traffic that leaves
+          your machine is yt-dlp fetching the media you asked for.
+        </p>
+      </div>
+      <div class="row">
+        <h3>It closes like an app</h3>
+        <p>
+          The packaged build quits a few seconds after you close the tab — but
+          never while a download is running; those finish first. No stray process
+          to hunt down in Task Manager.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── install ───────────────────────────────────────────────────────── -->
+<section class="band" id="install">
+  <div class="spine">
+    <p class="eyebrow">Install</p>
+    <h2>Download and run — nothing to set up</h2>
+    <p class="prose" style="color: var(--muted);">
+      The desktop builds are completely self-contained: Python, yt-dlp and a
+      static ffmpeg/ffprobe pair are already inside. Unpack the archive, run the
+      binary, and your browser opens on the app.
+    </p>
+
+    <div class="platforms" id="platforms">
+      <a class="platform" data-target="windows-x64" href="https://github.com/hasithmeth/saveme/releases/latest">
+        <b>Windows</b><span>10 / 11 · 64-bit · .zip</span>
+      </a>
+      <a class="platform" data-target="macos-arm64" href="https://github.com/hasithmeth/saveme/releases/latest">
+        <b>macOS · Apple Silicon</b><span>macOS 11+ · .zip</span>
+      </a>
+      <a class="platform" data-target="macos-x64" href="https://github.com/hasithmeth/saveme/releases/latest">
+        <b>macOS · Intel</b><span>macOS 11+ · .zip</span>
+      </a>
+      <a class="platform" data-target="linux-x64" href="https://github.com/hasithmeth/saveme/releases/latest">
+        <b>Linux</b><span>x86_64 · glibc 2.28+ · .tar.gz</span>
+      </a>
+    </div>
+
+    <p style="color: var(--muted); font-size: 15px;">
+      Every release also ships <code>SHA256SUMS.txt</code> — check your download
+      against it. Around 300&nbsp;MB unpacked, most of that ffmpeg.
+    </p>
+
+    <h3>First run: getting past the security warning</h3>
+    <p class="prose">
+      These builds are <strong>not code-signed</strong>, because that requires
+      paid certificates from Apple and Microsoft. Both systems will warn you once.
+      Here is what you will see and why.
+    </p>
+
+    <h4>macOS</h4>
+    <p class="prose">
+      The app is ad-hoc signed, which is the minimum that runs at all on Apple
+      Silicon. Combined with the quarantine flag macOS puts on any download, the
+      dialog says <em>"saveme is damaged and can't be opened"</em>. That is
+      Gatekeeper's wording for unsigned — it is <strong>not</strong> a corrupt
+      download. Clear the flag once:
+    </p>
+<pre><code>xattr -dr com.apple.quarantine /path/to/saveme.app</code></pre>
+    <p class="prose">
+      Or open System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>.
+      The first launch takes about ten seconds while Gatekeeper hashes the bundle;
+      after that it is instant. saveme has no dock icon — its interface is the
+      browser tab — so quit it from the tab, the Quit button, or Activity Monitor.
+    </p>
+
+    <h4>Windows</h4>
+    <p class="prose">
+      SmartScreen shows "Windows protected your PC" → <strong>More info</strong> →
+      <strong>Run anyway</strong>. Defender occasionally quarantines unsigned
+      PyInstaller executables as a heuristic false positive; add an exclusion
+      rather than re-downloading.
+    </p>
+
+    <h4>Linux</h4>
+<pre><code>tar -xzf saveme-&lt;version&gt;-linux-x64.tar.gz
+./saveme-&lt;version&gt;-linux-x64/saveme/saveme</code></pre>
+    <p class="prose">
+      Opening a browser automatically needs <code>xdg-utils</code>; without it the
+      URL is printed for you to paste.
+    </p>
+
+    <h3>Or run it from source</h3>
+    <p class="prose">
+      Worth it if you want to upgrade yt-dlp yourself the moment a site changes.
+      Needs Python 3.11+, <a href="https://docs.astral.sh/uv/">uv</a>, and ffmpeg
+      on your PATH.
+    </p>
+<pre><code>git clone https://github.com/hasithmeth/saveme.git
+cd saveme
+uv sync
+uv run saveme</code></pre>
+    <p class="prose">
+      Then open <code>http://127.0.0.1:8765</code>. Flags you may want:
+      <code>--port 9000</code>, <code>--download-dir ~/Videos</code>,
+      <code>--open</code>.
+    </p>
+  </div>
+</section>
+
+<!-- ── usage ─────────────────────────────────────────────────────────── -->
+<section class="band" id="usage">
+  <div class="spine">
+    <p class="eyebrow">Instructions</p>
+    <h2>Using it</h2>
+
+    <h3>The basic loop</h3>
+    <ol class="prose" style="padding-left: 1.2em;">
+      <li>Copy a link — a video, a playlist, or a channel.</li>
+      <li>Paste it into the box and press Extract (Enter submits; Shift+Enter adds a line).</li>
+      <li>Pick a preset on the card that appears, and click Download.</li>
+      <li>Files land in <code>~/Downloads/saveme</code> unless you change it in Settings.</li>
+    </ol>
+
+    <h3>Format presets</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Preset</th><th scope="col">What you get</th><th scope="col">Needs ffmpeg</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Best</td><td>Highest video plus highest audio, merged</td><td>To merge — otherwise falls back to a pre-merged format</td></tr>
+          <tr><td>1080p</td><td>Capped at 1080p, merged</td><td>Same</td></tr>
+          <tr><td>720p</td><td>Capped at 720p, merged</td><td>Same</td></tr>
+          <tr><td>Audio (MP3)</td><td>Audio track extracted to MP3</td><td>Yes</td></tr>
+          <tr><td>Audio (M4A)</td><td>Audio track extracted to M4A</td><td>Yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose" style="color: var(--muted); font-size: 15.5px;">
+      Without ffmpeg, video still downloads but quality is capped at whatever
+      single pre-merged file the site offers — often 360p or 720p — and the audio
+      presets are unavailable. The packaged builds bundle it, so this only
+      applies when running from source. A banner at the top of the app tells you
+      if it is missing.
+    </p>
+
+    <h3>Sites that need you signed in</h3>
+    <p class="prose">
+      Some sites will not serve anything to a client that is not logged in. Export
+      your cookies with a browser extension that writes Netscape format, then
+      point saveme at the file:
+    </p>
+<pre><code>SAVEME_COOKIES_FILE=~/cookies.txt uv run saveme</code></pre>
+    <p class="prose">
+      For a packaged build, put that line in a <code>.env</code> file next to the
+      executable. <code>SAVEME_COOKIES_FROM_BROWSER=firefox</code> reads a browser
+      profile directly instead — though recent Chrome versions block this with
+      App-Bound Encryption, so a cookies file is the reliable route.
+    </p>
+    <div class="note caution">
+      <p>
+        <strong>A cookies file is a login.</strong> Anyone holding it can act as
+        you on that site. Keep it out of shared folders and out of version
+        control, and delete it when you are done.
+      </p>
+    </div>
+
+    <h3>When extraction works but the download 403s</h3>
+    <p class="prose">
+      Some sites judge <em>how</em> your client speaks TLS rather than what
+      headers it sends. The symptom is distinctive: the video details appear
+      fine, then the download itself fails with 403. saveme impersonates a real
+      browser by default to get around this. You can pin it:
+    </p>
+<pre><code>SAVEME_IMPERSONATE=chrome:windows-10   # pin a client and OS
+SAVEME_IMPERSONATE=off                 # turn it off</code></pre>
+
+    <h3>Settings worth knowing</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">What it does</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>SAVEME_DOWNLOAD_DIR</code></td><td><code>~/Downloads/saveme</code></td><td>Where files are saved. Also editable in the app.</td></tr>
+          <tr><td><code>SAVEME_MAX_CONCURRENT_DOWNLOADS</code></td><td><code>2</code></td><td>How many download at once (1–8).</td></tr>
+          <tr><td><code>SAVEME_PLAYLIST_ENTRY_LIMIT</code></td><td><code>500</code></td><td>Most entries listed from one playlist or channel.</td></tr>
+          <tr><td><code>SAVEME_COOKIES_FILE</code></td><td>—</td><td>Netscape-format cookies for signed-in sites.</td></tr>
+          <tr><td><code>SAVEME_PORT</code></td><td><code>8765</code></td><td>Port to listen on.</td></tr>
+          <tr><td><code>SAVEME_EXIT_WHEN_IDLE</code></td><td>on when packaged</td><td>Quit after the last tab closes.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose" style="color: var(--muted); font-size: 15.5px;">
+      The full list is in the
+      <a href="https://github.com/hasithmeth/saveme#configuration">README</a>.
+      Every setting is an environment variable, readable from a <code>.env</code>
+      file placed next to the executable.
+    </p>
+
+    <h3>Reaching it from your phone</h3>
+    <p class="prose">
+      saveme binds to loopback and checks the <code>Host</code> header against an
+      allowlist, so simply listening on another interface is not enough — that
+      check is what stops a hostile website from pointing DNS at your machine.
+      Opt in with the address you will actually type:
+    </p>
+<pre><code>SAVEME_HOST=192.168.1.20 uv run saveme</code></pre>
+    <div class="note caution">
+      <p>
+        <strong>This puts an unauthenticated file-writing service on your
+        network.</strong> Anyone on that Wi-Fi can queue downloads onto your
+        disk. Only do it on a network you control, and stop the server when you
+        are finished.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ── sites ─────────────────────────────────────────────────────────── -->
+<section class="band" id="sites">
+  <div class="spine">
+    <p class="eyebrow">Supported sites</p>
+    <h2>If yt-dlp can reach it, saveme can save it</h2>
+    <p class="prose" style="color: var(--muted);">
+      saveme adds no allowlist and no blocklist of its own. Site support is
+      entirely yt-dlp's, which means it is enormous and it is maintained by
+      people who fix extractors within days of a site changing.
+    </p>
+
+    <div class="stats">
+      <div class="stat"><b>1,752</b><span>site extractors in the bundled yt-dlp</span></div>
+      <div class="stat"><b>83</b><span>of those are age-restricted sites</span></div>
+      <div class="stat"><b>0</b><span>URLs filtered, logged, or sent anywhere</span></div>
+      <div class="stat"><b>Monthly</b><span>rebuilds so extractors stay fresh</span></div>
+    </div>
+
+    <p class="prose">
+      The coverage spans mainstream video platforms and their playlists and
+      channels, social networks, news sites and public broadcasters, music and
+      podcast hosts, education and conference platforms, live streams and VOD
+      archives, and adult tube sites. The authoritative list is
+      <a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">yt-dlp's own supported-sites page</a> —
+      if a site is on it, pasting its URL into saveme works.
+    </p>
+
+    <h3 id="nsfw">Adult and NSFW sites</h3>
+    <p class="prose">
+      Yes — this works, and it is worth being direct about it rather than coy.
+      yt-dlp ships dedicated extractors for adult tube, clip and cam sites, and
+      saveme hands every URL straight to it without inspecting, filtering or
+      judging what you paste.
+    </p>
+    <p class="prose">
+      Three things matter more here than anywhere else, and saveme is built the
+      right way for all three:
+    </p>
+    <div class="rows">
+      <div class="row">
+        <h3>Nothing leaves your machine</h3>
+        <p>
+          Web-based "downloader" sites see every URL you paste, and many keep
+          logs, inject ads, or wrap the file in something you did not ask for.
+          saveme is a server on <code>127.0.0.1</code> with no analytics and no
+          account — the URL goes from your browser to your own process to the
+          site, and nowhere else.
+        </p>
+      </div>
+      <div class="row">
+        <h3>Login-gated content needs cookies</h3>
+        <p>
+          Most adult sites gate at least some content behind an age confirmation
+          or an account. Export a cookies file from a signed-in browser session
+          and set <code>SAVEME_COOKIES_FILE</code> — see
+          <a href="#usage">Sites that need you signed in</a> above. Treat that
+          file like a password.
+        </p>
+      </div>
+      <div class="row">
+        <h3>403 on download usually means TLS fingerprinting</h3>
+        <p>
+          These sites fingerprint aggressively. Browser impersonation is on by
+          default and fixes most of it; if a specific site still refuses, pin a
+          target with <code>SAVEME_IMPERSONATE=chrome:windows-10</code>.
+        </p>
+      </div>
+    </div>
+    <div class="note caution">
+      <p>
+        <strong>Adult content is 18+ (21+ in some places), and the rules are
+        yours to follow.</strong> Download only what you are legally permitted to,
+        respect each site's terms of service, do not circumvent paywalls or DRM,
+        and never redistribute. saveme does not check any of this for you — it
+        cannot, and it does not try.
+      </p>
+    </div>
+
+    <div class="note">
+      <p>
+        <strong>A URL that used to work has stopped?</strong> That is almost
+        always an upstream extractor, not saveme. A packaged build pins the
+        yt-dlp it shipped with, so grab a newer release — one is built
+        automatically every month. From source,
+        <code>uv lock --upgrade-package yt-dlp &amp;&amp; uv sync</code> fixes it
+        immediately. Extraction bugs belong on
+        <a href="https://github.com/yt-dlp/yt-dlp/issues">yt-dlp's issue tracker</a>,
+        not this one.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ── help ──────────────────────────────────────────────────────────── -->
+<section class="band" id="help">
+  <div class="spine">
+    <p class="eyebrow">Troubleshooting</p>
+    <h2>When something goes wrong</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">What you see</th><th scope="col">What it means</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Quality is capped at 720p or 360p</td><td>ffmpeg is missing, so nothing can be merged. The banner at the top of the app says so and gives you the install command.</td></tr>
+          <tr><td>"Requested format is not available"</td><td>The site does not offer your cap. Try the Best preset.</td></tr>
+          <tr><td>"Sign in to confirm you're not a bot"</td><td>The site wants a session. Supply a cookies file.</td></tr>
+          <tr><td>403 on the download, though extraction worked</td><td>TLS fingerprinting. Pin <code>SAVEME_IMPERSONATE</code>.</td></tr>
+          <tr><td>"saveme is damaged and can't be opened"</td><td>macOS Gatekeeper on an unsigned app, not a bad download. Clear the quarantine flag.</td></tr>
+          <tr><td><code>403 forbidden_host</code> from your phone</td><td>The Host allowlist. Bind the LAN address you are typing.</td></tr>
+          <tr><td>Stuck at 100%</td><td>ffmpeg is merging or converting. The status line says which.</td></tr>
+          <tr><td>Job list is empty after a restart</td><td>Jobs live in memory only. The files on disk are untouched.</td></tr>
+          <tr><td><code>.part</code> files left behind</td><td>An interrupted download. Queue the same URL again and it resumes.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="prose">
+      Still stuck? Open an issue on
+      <a href="https://github.com/hasithmeth/saveme/issues">GitHub</a> — but if a
+      particular site fails to extract, check
+      <a href="https://github.com/yt-dlp/yt-dlp/issues">yt-dlp's tracker</a>
+      first, because that is where the fix will come from.
+    </p>
+  </div>
+</section>
+
+<!-- ── tip ───────────────────────────────────────────────────────────── -->
+<section class="band" id="tip">
+  <div class="spine">
+    <div class="tip">
+      <p class="eyebrow">Support the project</p>
+      <h2>Found it useful? Leave a tip</h2>
+      <p>
+        saveme is free and open source, with no ads, no telemetry, no upsells and
+        no paid tier — and it is going to stay that way. If it saved you some
+        time, a coffee is the whole business model.
+      </p>
+      <a class="btn btn-solid" href="https://ko-fi.com/hasithj">☕ ko-fi.com/hasithj</a>
+      <p style="margin-top: 14px; font-size: 15px;">
+        Entirely optional. Everything works exactly the same either way. Starring
+        the <a href="https://github.com/hasithmeth/saveme">repo</a> or telling
+        someone about it helps just as much.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ── disclaimer ────────────────────────────────────────────────────── -->
+<section class="band" id="disclaimer">
+  <div class="spine">
+    <p class="eyebrow">The fine print</p>
+    <h2>saveme downloads nothing by itself</h2>
+    <p class="prose">
+      It is a convenience wrapper. Every part of the job that actually matters is
+      done by other people's software:
+      <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> finds the media, picks
+      the formats, and performs every network request and every byte of the
+      download; <a href="https://ffmpeg.org/">ffmpeg</a> merges streams and
+      converts audio. What saveme adds is a local web page, a job queue, and some
+      filename handling.
+    </p>
+    <p class="prose">
+      This project is <strong>not affiliated with, endorsed by, or supported
+      by</strong> yt-dlp, the FFmpeg project, or any website you point it at. All
+      trademarks belong to their owners. Which sites work and when an extractor
+      breaks is decided upstream, not here.
+    </p>
+
+    <h3>You are responsible for what you download</h3>
+    <p class="prose">
+      saveme does not inspect, filter, judge or restrict the URLs you give it. It
+      takes what you type and hands it to yt-dlp. Making sure you have the right
+      to download a given file — and complying with the site's terms of service,
+      copyright law, and any other law that applies where you are — is entirely
+      your own responsibility. Downloading copyrighted material without permission
+      may be illegal where you live. Do not use saveme to infringe copyright,
+      breach a contract, or circumvent access controls.
+    </p>
+
+    <h3>No warranty, no liability</h3>
+    <p class="prose">
+      saveme is provided <strong>"as is"</strong>, without warranty of any kind,
+      as stated in the <a href="https://github.com/hasithmeth/saveme/blob/main/LICENSE">MIT licence</a>.
+      To the maximum extent permitted by law the authors are not liable for
+      anything that follows from using it — lost or overwritten files, a filled
+      disk, suspended accounts, or any legal consequence of what you chose to
+      download. Using this software means you accept that risk yourself.
+    </p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="spine">
+    <div class="links">
+      <a href="https://github.com/hasithmeth/saveme">GitHub</a>
+      <a href="https://github.com/hasithmeth/saveme/releases/latest">Releases</a>
+      <a href="https://github.com/hasithmeth/saveme/issues">Issues</a>
+      <a href="https://github.com/hasithmeth/saveme/blob/main/LICENSE">MIT licence</a>
+      <a href="https://github.com/hasithmeth/saveme/blob/main/THIRD_PARTY_LICENSES.md">Third-party licences</a>
+      <a href="https://ko-fi.com/hasithj">Tip jar</a>
+    </div>
+    <p>
+      saveme is MIT-licensed. The desktop builds bundle ffmpeg and ffprobe, which
+      are separate GPL-3.0-or-later programs run as external processes, not linked
+      against — their licence text and a written source offer ship inside every
+      archive.
+    </p>
+  </div>
+</footer>
+
+<script>
+// Point the platform tiles at the actual assets of the newest release, and name
+// the version. Progressive enhancement only: if the API is unreachable or rate
+// limited, the tiles keep their /releases/latest hrefs and the line stays generic.
+(async () => {
+  try {
+    const res = await fetch("https://api.github.com/repos/hasithmeth/saveme/releases/latest", {
+      headers: { Accept: "application/vnd.github+json" }
+    });
+    if (!res.ok) return;
+    const rel = await res.json();
+    if (!rel || !Array.isArray(rel.assets)) return;
+
+    for (const tile of document.querySelectorAll(".platform[data-target]")) {
+      const asset = rel.assets.find(a => a.name.includes(tile.dataset.target));
+      if (asset && asset.browser_download_url) tile.href = asset.browser_download_url;
+    }
+
+    const line = document.getElementById("release-line");
+    if (line && rel.tag_name) {
+      const when = rel.published_at
+        ? new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+        : null;
+      line.textContent = "Latest release " + rel.tag_name + (when ? " · " + when : "")
+        + " — Windows, macOS and Linux, self-contained";
+    }
+  } catch {
+    /* offline, blocked, or rate limited — the static links already work */
+  }
+})();
+</script>
+
+</body>
+</html>
