@@ -45,27 +45,49 @@ def _allowed_hosts(settings: Settings) -> frozenset[str]:
     return frozenset(hosts)
 
 
-class LocalOriginMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, settings: Settings) -> None:
-        super().__init__(app)
-        self._origins = _allowed_origins(settings)
-        self._hosts = _allowed_hosts(settings)
+class LocalOriginPolicy:
+    """The Host and Origin rules, separated from the middleware that applies them.
+
+    The WebSocket route needs exactly these checks and cannot get them from the
+    middleware: BaseHTTPMiddleware only ever sees `http` scopes, so a socket
+    bypasses it completely. Worse, the browser same-origin policy does not
+    apply to WebSockets at all -- any page the user happens to visit can open
+    one to localhost without so much as a preflight. The socket has to police
+    itself, and it should do it with the same allowlists as everything else.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        self.origins = _allowed_origins(settings)
+        self.hosts = _allowed_hosts(settings)
 
     @staticmethod
-    def _hostname(header: str) -> str:
+    def hostname(header: str) -> str:
         value = header.strip()
         if value.startswith("["):  # IPv6 literal: [::1]:8765
             end = value.find("]")
             return value[: end + 1] if end != -1 else value
         return value.split(":", 1)[0]
 
+    def host_allowed(self, header: str | None) -> bool:
+        return not header or self.hostname(header) in self.hosts
+
+    def origin_allowed(self, origin: str | None) -> bool:
+        # A missing Origin is allowed: non-browser clients (curl, the test
+        # suite) omit it, and browsers always send it on cross-origin writes.
+        return not origin or origin in self.origins
+
+
+class LocalOriginMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, settings: Settings) -> None:
+        super().__init__(app)
+        self._policy = LocalOriginPolicy(settings)
+
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         # Host allowlist defeats DNS rebinding, which an Origin check alone
         # does not: a rebound name sends a same-origin Origin header.
-        host_header = request.headers.get("host")
-        if host_header and self._hostname(host_header) not in self._hosts:
+        if not self._policy.host_allowed(request.headers.get("host")):
             return JSONResponse(
                 status_code=403,
                 content={
@@ -76,18 +98,16 @@ class LocalOriginMiddleware(BaseHTTPMiddleware):
             )
 
         # Origin check defeats classic CSRF from any page the user visits.
-        # A missing Origin is allowed: non-browser clients (curl, the test
-        # suite) omit it, and browsers always send it on cross-origin writes.
-        if request.method in MUTATING_METHODS:
-            origin = request.headers.get("origin")
-            if origin and origin not in self._origins:
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        "code": "forbidden_origin",
-                        "message": "Cross-origin requests are not allowed.",
-                        "detail": None,
-                    },
-                )
+        if request.method in MUTATING_METHODS and not self._policy.origin_allowed(
+            request.headers.get("origin")
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "code": "forbidden_origin",
+                    "message": "Cross-origin requests are not allowed.",
+                    "detail": None,
+                },
+            )
 
         return await call_next(request)

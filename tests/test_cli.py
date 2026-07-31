@@ -11,7 +11,13 @@ from saveme import cli
 
 @pytest.fixture
 def fake_uvicorn(monkeypatch: pytest.MonkeyPatch):
-    """Capture what uvicorn.run was handed instead of binding a port."""
+    """Capture what uvicorn was handed instead of binding a port.
+
+    There are two entry points to stub. `--reload` still goes through
+    uvicorn.run with an import string, but the normal path builds a Server
+    itself, because the Quit button and the idle watchdog both need something
+    to set `should_exit` on.
+    """
     import uvicorn
 
     calls: list[tuple[object, dict]] = []
@@ -19,8 +25,22 @@ def fake_uvicorn(monkeypatch: pytest.MonkeyPatch):
     def run(app, **kwargs):
         calls.append((app, kwargs))
 
+    def server_run(self, *args, **kwargs) -> None:
+        calls.append((self.config.app, {"host": self.config.host, "port": self.config.port}))
+
     monkeypatch.setattr(uvicorn, "run", run)
+    monkeypatch.setattr(uvicorn.Server, "run", server_run)
     return calls
+
+
+def break_server_run(monkeypatch: pytest.MonkeyPatch, exc: BaseException) -> None:
+    """Make the non-reload path fail the way uvicorn would."""
+    import uvicorn
+
+    def boom(self, *args, **kwargs):
+        raise exc
+
+    monkeypatch.setattr(uvicorn.Server, "run", boom)
 
 
 @pytest.fixture
@@ -107,12 +127,7 @@ def test_open_forces_it_from_source(tmp_path: Path, fake_uvicorn, no_browser) ->
 def test_port_in_use_is_reported_with_the_port(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_browser, capsys
 ) -> None:
-    import uvicorn
-
-    def boom(app, **kwargs):
-        raise OSError(errno.EADDRINUSE, "Address already in use")
-
-    monkeypatch.setattr(uvicorn, "run", boom)
+    break_server_run(monkeypatch, OSError(errno.EADDRINUSE, "Address already in use"))
     assert cli.main([*base_argv(tmp_path), "--no-open"]) == 1
     err = capsys.readouterr().err
     assert "8899" in err
@@ -123,14 +138,9 @@ def test_startup_error_is_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_browser, capsys
 ) -> None:
     """Raised during lifespan, e.g. the download directory is not writable."""
-    import uvicorn
-
     from saveme.errors import ConfigError
 
-    def boom(app, **kwargs):
-        raise ConfigError("Cannot write to /nope", code="not_writable")
-
-    monkeypatch.setattr(uvicorn, "run", boom)
+    break_server_run(monkeypatch, ConfigError("Cannot write to /nope", code="not_writable"))
     assert cli.main([*base_argv(tmp_path), "--no-open"]) == 1
     assert "Cannot write to /nope" in capsys.readouterr().err
 
@@ -149,9 +159,7 @@ def test_unusable_download_dir_fails_before_uvicorn(
 def test_uvicorn_systemexit_is_surfaced(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_browser, capsys
 ) -> None:
-    import uvicorn
-
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: (_ for _ in ()).throw(SystemExit(3)))
+    break_server_run(monkeypatch, SystemExit(3))
     assert cli.main([*base_argv(tmp_path), "--no-open"]) == 1
     assert "could not start (exit 3)" in capsys.readouterr().err
 
@@ -159,9 +167,7 @@ def test_uvicorn_systemexit_is_surfaced(
 def test_clean_uvicorn_exit_is_success(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_browser
 ) -> None:
-    import uvicorn
-
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: (_ for _ in ()).throw(SystemExit(0)))
+    break_server_run(monkeypatch, SystemExit(0))
     assert cli.main([*base_argv(tmp_path), "--no-open"]) == 0
 
 

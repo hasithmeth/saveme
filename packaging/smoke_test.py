@@ -196,6 +196,12 @@ def main(argv: list[str] | None = None) -> int:
             "SAVEME_DOWNLOAD_ROOT": str(root),
             "SAVEME_RUNTIME_CONFIG_PATH": str(root / "runtime.json"),
             "SAVEME_LOG_LEVEL": "INFO",
+            # This is a frozen binary, where exiting once the UI disconnects is
+            # the default -- and this driver is headless, so it never opens the
+            # liveness socket at all. Without this the server would quit part
+            # way through the run on any machine slow enough to spend longer
+            # than the grace period between steps.
+            "SAVEME_EXIT_WHEN_IDLE": "false",
         }
         proc = subprocess.Popen(  # noqa: S603
             [

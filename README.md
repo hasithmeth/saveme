@@ -136,6 +136,25 @@ Everything above works unchanged; `~/Downloads/saveme` resolves to
   `SAVEME_DOWNLOAD_ROOT=D:\` as well as `SAVEME_DOWNLOAD_DIR` (see the jail note
   under Security).
 
+### Quitting the packaged app
+
+The packaged app deliberately has no console window, so there is nothing to
+press Ctrl-C in. Instead it behaves like a normal desktop app: **close the
+browser tab and saveme quits**, a few seconds later. There is also a **Quit**
+button in the top bar if you want to stop it while the tab is still open.
+
+Two things it will not do:
+
+- **It will not abandon a download.** Close the window mid-download and the
+  download finishes first; saveme exits once the queue is empty.
+- **It will not quit because you switched tabs.** Liveness is a socket held by
+  the open page, not a timer, so hiding the tab or sleeping the machine is not
+  mistaken for closing it.
+
+Run from source (`uv run saveme`), this is off — a terminal-launched server is
+often meant to outlive any particular browser tab. `SAVEME_EXIT_WHEN_IDLE`
+overrides the default either way.
+
 ## Using it
 
 **Several links at once.** The URL box is a text area: paste a block of links,
@@ -212,6 +231,8 @@ Every setting is an environment variable prefixed `SAVEME_`, readable from a
 | `SAVEME_FFMPEG_LOCATION` | — | Path to the ffmpeg binary or its directory. |
 | `SAVEME_ALLOW_RUNTIME_CONFIG` | `true` | Allow editing settings from the UI. |
 | `SAVEME_RUNTIME_CONFIG_PATH` | `~/.config/saveme/runtime.json` | Where UI edits persist. |
+| `SAVEME_EXIT_WHEN_IDLE` | on in the packaged app | Quit once the last browser tab closes. |
+| `SAVEME_IDLE_EXIT_GRACE_SECONDS` | `15` | How long to wait before quitting. |
 | `SAVEME_LOG_LEVEL` | `INFO` | |
 
 Complex values need JSON syntax, e.g.

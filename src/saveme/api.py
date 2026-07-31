@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
 
 from . import __version__
 from .config import (
@@ -19,7 +19,7 @@ from .config import (
     save_overlay,
     validate_download_dir,
 )
-from .errors import ConfigError, JobConflictError
+from .errors import ConfigError, JobConflictError, ServerControlError
 from .extractor import Extractor
 from .filenames import is_case_only_change, sanitize_stem, target_for
 from .formats import PRESET_LABELS, requires_ffmpeg
@@ -39,6 +39,7 @@ from .models import (
     PathCheckRequest,
     PathCheckResponse,
     PresetOption,
+    QuitResponse,
     RenameRequest,
 )
 from .system import FFmpegInfo, detect_ffmpeg, ytdlp_version
@@ -112,7 +113,62 @@ async def health(
         download_dir=str(settings.download_dir),
         download_dir_writable=writable,
         active_jobs=jobs.active_count,
+        can_quit=request.app.state.clients.can_quit,
     )
+
+
+# --------------------------------------------------------------------------
+# Lifecycle
+# --------------------------------------------------------------------------
+
+
+@router.websocket("/ws")
+async def ui_socket(websocket: WebSocket) -> None:
+    """Liveness only -- no messages, in either direction.
+
+    The socket exists so the server can tell "the window is open" from "the
+    window is gone", which no amount of request polling can answer: app.js
+    stops issuing requests entirely while the tab is hidden.
+    """
+    policy = websocket.app.state.origin_policy
+    headers = websocket.headers
+    # Middleware never runs for a socket, and WebSockets are exempt from the
+    # same-origin policy, so any page the user visits could otherwise hold this
+    # open and keep the app alive indefinitely.
+    if not policy.host_allowed(headers.get("host")) or not policy.origin_allowed(
+        headers.get("origin")
+    ):
+        await websocket.close(code=1008)
+        return
+
+    clients = websocket.app.state.clients
+    await websocket.accept()
+    clients.connect()
+    try:
+        # receive_text() is how we wait for the peer to go away. The client
+        # never sends anything, so this blocks until the socket closes.
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        clients.disconnect()
+
+
+@router.post("/quit", response_model=QuitResponse)
+async def quit_server(request: Request) -> QuitResponse:
+    """Stop the server on request from the UI.
+
+    The frozen build has no console, so without this the only deliberate way
+    to stop saveme is Task Manager.
+    """
+    clients = request.app.state.clients
+    if not clients.quit():
+        raise ServerControlError(
+            "This server was started by something else, so saveme cannot stop "
+            "it. Stop it where you started it (Ctrl-C)."
+        )
+    return QuitResponse(stopping=True)
 
 
 # --------------------------------------------------------------------------

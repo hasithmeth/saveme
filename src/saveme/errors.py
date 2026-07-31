@@ -88,6 +88,13 @@ class JobConflictError(SaveMeError):
     code = "job_conflict"
 
 
+class ServerControlError(SaveMeError):
+    """saveme was asked to stop a server it does not own."""
+
+    status_code = 409
+    code = "server_not_ours"
+
+
 class JobNotFoundError(SaveMeError):
     status_code = 404
     code = "job_not_found"

@@ -17,7 +17,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .errors import ConfigError
 from .formats import FormatPreset
-from .resources import env_files
+from .resources import env_files, is_frozen
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +70,17 @@ class Settings(BaseSettings):
     # "chrome:windows-10"). On by default: a growing number of sites reject
     # yt-dlp's default TLS fingerprint outright.
     impersonate: str = "auto"
+
+    # lifecycle
+    # A frozen build has no console to Ctrl-C (packaging/saveme.spec sets
+    # console=not IS_WIN), so a process left behind after the tab closes can
+    # only be stopped from Task Manager. Tie the lifetime to the UI there.
+    # Off otherwise: `saveme` run from a terminal is often deliberately kept
+    # alive as a local service, with no browser attached for long stretches.
+    exit_when_idle: bool = Field(default_factory=is_frozen)
+    # Long enough to ride out a reload or an in-page navigation, short enough
+    # that closing the window feels like quitting.
+    idle_exit_grace_seconds: float = Field(default=15.0, gt=0)
 
     # runtime config
     allow_runtime_config: bool = True

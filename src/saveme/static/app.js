@@ -24,6 +24,11 @@ const state = {
   // Which job (if any) has its rename box open. The poll loop redraws every
   // 750ms and would otherwise wipe what is being typed.
   editingJob: null,
+  socket: null,
+  reconnects: 0,
+  // Set once the server is deliberately stopping, so the socket does not try
+  // to reconnect to it and the poll loop does not flash "offline".
+  quitting: false,
 };
 
 let nextExtractionId = 1;
@@ -50,6 +55,8 @@ const el = {
   downloads: $("downloads"),
   downloadsTitle: $("downloads-title"),
   jobList: $("job-list"),
+  quitButton: $("quit-button"),
+  stoppedOverlay: $("stopped-overlay"),
 };
 
 // -- API -------------------------------------------------------------------
@@ -139,6 +146,7 @@ async function loadHealth(refresh = false) {
 
   el.banner.classList.toggle("hidden", h.ffmpeg.available);
   el.hint.textContent = h.ffmpeg.install_hint;
+  el.quitButton.classList.toggle("hidden", !h.can_quit);
   $("ro-ytdlp").textContent = h.ytdlp_version;
 
   renderPresets();
@@ -641,6 +649,62 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) schedulePoll(0);
 });
 
+// -- liveness --------------------------------------------------------------
+
+// A socket, not a heartbeat request. The poll loop above deliberately goes
+// quiet while the tab is hidden, so the server cannot use request timing to
+// tell "backgrounded" from "closed" — but a socket closes exactly when the
+// window does, and survives being hidden or the machine sleeping.
+//
+// Closing this is what stops the app, so nothing here may hold it open past
+// the life of the page.
+function connectLiveness() {
+  if (state.quitting) return;
+  let socket;
+  try {
+    socket = new WebSocket(`ws://${location.host}/api/ws`);
+  } catch {
+    return; // no socket, no auto-exit; the app still works
+  }
+  state.socket = socket;
+
+  socket.addEventListener("close", () => {
+    state.socket = null;
+    if (state.quitting) return;
+    // The server going away is the expected end state, so reconnect slowly and
+    // give up rather than hammering a port that will not answer again. A live
+    // server that dropped one socket is back well inside the grace period.
+    if (state.reconnects >= 3) return;
+    state.reconnects += 1;
+    setTimeout(connectLiveness, 1000 * state.reconnects);
+  });
+  socket.addEventListener("open", () => {
+    state.reconnects = 0;
+  });
+}
+
+function showStopped() {
+  state.quitting = true;
+  clearTimeout(state.pollTimer);
+  if (state.socket) state.socket.close();
+  el.stoppedOverlay.classList.remove("hidden");
+}
+
+el.quitButton.addEventListener("click", async () => {
+  if (state.activeCount > 0) {
+    const word = state.activeCount === 1 ? "download is" : "downloads are";
+    if (!confirm(`${state.activeCount} ${word} still running. Stop saveme anyway?`)) return;
+  }
+  el.quitButton.disabled = true;
+  try {
+    await api("/quit", { method: "POST" });
+    showStopped();
+  } catch (error) {
+    el.quitButton.disabled = false;
+    alert(error.message);
+  }
+});
+
 // -- settings --------------------------------------------------------------
 
 let validateTimer = null;
@@ -820,6 +884,9 @@ el.preset.addEventListener("change", () => {
 (async function start() {
   autoGrow();
   renderResults();
+  // Before the awaits: the server starts its exit clock with zero clients
+  // connected, so the socket should land as early as possible.
+  connectLiveness();
   await Promise.all([loadConfig(), loadHealth()]);
   await refreshJobs().catch(() => {});
   schedulePoll(POLL_IDLE_MS);
