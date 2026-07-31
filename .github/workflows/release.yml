@@ -86,6 +86,10 @@ jobs:
       # Inside the container, install uv from its own installer rather than via
       # setup-uv: fewer assumptions about the image, and the tool cache the
       # action writes to is not shared with the container anyway.
+      #
+      # The image's CPython stays on PATH only so `python3` resolves to 3.11 for
+      # the stdlib-only helper scripts (version.py, fetch_ffmpeg.py). It is
+      # deliberately NOT the interpreter we freeze against -- see below.
       - name: Set up uv (container)
         if: matrix.container != ''
         run: |
@@ -93,6 +97,24 @@ jobs:
           echo "/opt/python/cp311-cp311/bin" >> "$GITHUB_PATH"
           curl -LsSf https://astral.sh/uv/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # manylinux builds its CPythons static-only, with no libpython3.11.so, and
+      # PyInstaller refuses to freeze against those ("Python was built without a
+      # shared library"). uv's python-build-standalone ships a shared libpython,
+      # so use that instead. only-managed is what makes this stick: the image's
+      # own python is still first on PATH, and plain discovery would find it.
+      #
+      # The glibc floor this container exists to enforce is unaffected --
+      # python-build-standalone targets an older glibc than the container's 2.28,
+      # so the floor still comes from the container, not the interpreter.
+      - name: Use a managed Python (container)
+        if: matrix.container != ''
+        run: |
+          set -euo pipefail
+          {
+            echo "UV_PYTHON_PREFERENCE=only-managed"
+            echo "UV_PYTHON=3.11"
+          } >> "$GITHUB_ENV"
 
       - name: Set up uv (runner)
         if: matrix.container == ''
@@ -102,12 +124,7 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Install Python
-        if: matrix.container == ''
         run: uv python install 3.11
-
-      - name: Use the container's Python
-        if: matrix.container != ''
-        run: echo "UV_PYTHON=/opt/python/cp311-cp311/bin/python3.11" >> "$GITHUB_ENV"
 
       # No --extra ffmpeg: imageio-ffmpeg is 77 MB and its ffmpeg is superseded
       # by the pinned pair below. The spec excludes it too, belt and braces.
