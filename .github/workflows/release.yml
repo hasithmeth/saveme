@@ -132,7 +132,7 @@ jobs:
         run: uv sync --frozen --group build
 
       - name: Cache the ffmpeg download
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: packaging/ffmpeg
           key: ffmpeg-${{ matrix.target }}-${{ hashFiles('packaging/ffmpeg.lock.json') }}
