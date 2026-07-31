@@ -1,0 +1,24 @@
+version: 2
+updates:
+  # Actions are pinned by major tag, so this mostly catches a v4 -> v5 bump that
+  # would otherwise sit unnoticed until a runner deprecation breaks the release.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
+
+  # Python dependencies. yt-dlp is excluded on purpose: it releases constantly,
+  # every release is a legitimate upgrade, and a PR per release would drown the
+  # repository. The monthly rebuild picks up the newest one anyway, and
+  # `uv lock --upgrade-package yt-dlp` is the documented manual route.
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    ignore:
+      - dependency-name: "yt-dlp"

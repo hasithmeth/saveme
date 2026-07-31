@@ -1,0 +1,16 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A specific site fails to extract or download
+    url: https://github.com/yt-dlp/yt-dlp/issues
+    about: >-
+      Site support belongs to yt-dlp, not saveme. Update yt-dlp first (or grab a
+      newer saveme release); if it still fails, report it upstream — that is
+      where the fix has to happen.
+
+  - name: Security vulnerability
+    url: https://github.com/hasithmeth/saveme/security/advisories/new
+    about: Report privately, not in a public issue. See SECURITY.md.
+
+  - name: Question or general help
+    url: https://github.com/hasithmeth/saveme/discussions
+    about: Ask here rather than opening a bug report.

@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest a change to saveme's own behaviour.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        saveme's scope is deliberately narrow: a local page in front of yt-dlp.
+        Media libraries, accounts, hosted or multi-user modes, and scheduling are
+        out of scope even when they are good ideas — please suggest them to a
+        project whose job that is.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation, not the solution. What did you want, and what got in the way?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried instead?
+      description: >-
+        An existing setting, a yt-dlp flag, a different tool. If something almost
+        works, say what stops it.

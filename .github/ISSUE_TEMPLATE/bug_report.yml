@@ -1,0 +1,82 @@
+name: Bug report
+description: Something in saveme itself is broken — the UI, the queue, filenames, settings, packaging.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **If a particular site fails to extract, this is the wrong tracker.**
+        Site support is entirely [yt-dlp](https://github.com/yt-dlp/yt-dlp)'s.
+        A packaged build pins the yt-dlp it shipped with, so try a newer saveme
+        release first — or `uv lock --upgrade-package yt-dlp && uv sync` from
+        source. If a current yt-dlp still fails, report it upstream.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before filing
+      options:
+        - label: I am on the latest saveme release, or on current `main`.
+          required: true
+        - label: This is not "site X stopped working" — that belongs on yt-dlp's tracker.
+          required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what happened, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Paste …
+        2. Click …
+        3. …
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: saveme version
+      description: Shown in the settings panel, or the release you downloaded.
+      placeholder: "0.1.4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How are you running it?
+      options:
+        - Packaged download (Windows)
+        - Packaged download (macOS, Apple Silicon)
+        - Packaged download (macOS, Intel)
+        - Packaged download (Linux)
+        - From source with uv
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Windows 11 23H2 / macOS 15.3 / Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: >-
+        `%LOCALAPPDATA%\saveme\saveme.log` on Windows, `~/Library/Logs/saveme/`
+        on macOS, `~/.local/state/saveme/` on Linux. Redact anything you would
+        not want public — log lines can contain URLs and file paths.
+      render: text

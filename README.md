@@ -4,6 +4,22 @@
 
 <h1 align="center">saveme</h1>
 
+<p align="center">
+  <a href="https://hasithmeth.github.io/saveme/"><strong>Website</strong></a> ·
+  <a href="../../releases/latest"><strong>Download</strong></a> ·
+  <a href="#using-it">Usage</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="https://ko-fi.com/hasithj">Tip jar</a>
+</p>
+
+<p align="center">
+  <a href="../../actions/workflows/ci.yml"><img src="https://github.com/hasithmeth/saveme/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/hasithmeth/saveme?display_name=tag" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence">
+  <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows, macOS, Linux">
+</p>
+
 A local-first video downloader built on [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 Paste a URL — or several, one per line — see what's there, click download.
 Playlists and channels are listed entry by entry so you can grab one video or
@@ -402,6 +418,30 @@ SAVEME_IMPERSONATE=chrome:windows-10 uv run saveme # pin client and OS
 If the backend is unavailable, saveme logs a warning and carries on without
 impersonation rather than refusing to start — most sites do not need it.
 
+## Supported sites
+
+saveme adds no allowlist and no blocklist of its own — site support is entirely
+yt-dlp's. The build in this repository ships **1,752 site extractors**, covering
+mainstream video platforms and their playlists and channels, social networks,
+news sites and public broadcasters, music and podcast hosts, education and
+conference platforms, live streams and VOD archives, and **adult tube sites**
+(83 of the extractors are age-restricted). The authoritative list is
+[yt-dlp's supported-sites page](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
+
+Two things come up more on adult and other login-gated sites than anywhere else:
+
+- **Content behind an account or an age gate** needs a cookies file — see
+  [Authenticated sites](#authenticated-sites).
+- **A 403 on the download although extraction worked** is TLS fingerprinting.
+  Impersonation is on by default; pin a target if a site still refuses — see
+  [Browser impersonation](#browser-impersonation).
+
+Because saveme runs on your own machine with no analytics and no account, the
+URLs you paste go from your browser to your own process to the site, and nowhere
+else — unlike the web-based downloader sites, which see every one of them. What
+you are permitted to download is still entirely your responsibility; see the
+[Disclaimer](#disclaimer).
+
 ## Keeping yt-dlp current
 
 Sites break extractors constantly. **If a URL that used to work stops working,
@@ -465,6 +505,11 @@ full terms are in the [Disclaimer](#disclaimer) and the
 
 ## Development
 
+Contributor setup, house style, and what belongs on this tracker versus yt-dlp's
+are in [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through
+[SECURITY.md](SECURITY.md) — privately, not a public issue. Release-by-release
+changes are in [CHANGELOG.md](CHANGELOG.md).
+
 ```sh
 uv sync --dev
 uv run pytest              # offline suite
@@ -511,6 +556,22 @@ Releases are cut by pushing a `v*` tag, which must match `__version__` in
 `src/saveme/__init__.py` — `.github/workflows/release.yml` checks that before
 building anything, then publishes a **draft** release for a human to test and
 publish. `workflow_dispatch` builds all four platforms without tagging.
+
+### The website
+
+<https://hasithmeth.github.io/saveme/> is `docs/index.html` — one self-contained
+file, no build step, no Jekyll. `.github/workflows/pages.yml` uploads `docs/`
+verbatim whenever something in it changes on `main`. Open the file in a browser
+to preview it.
+
+The extractor counts quoted on that page and in [Supported sites](#supported-sites)
+come from the pinned yt-dlp, so re-check them after a major bump:
+
+```sh
+uv run python -c "import yt_dlp.extractor as e; \
+ies = list(e.list_extractor_classes()); print(len(ies), \
+sum(1 for i in ies if (getattr(i, 'age_limit', 0) or 0) >= 18))"
+```
 
 ### Icons
 
