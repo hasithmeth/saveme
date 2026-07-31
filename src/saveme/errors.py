@@ -105,8 +105,12 @@ def sanitize_message(message: str, *, home: Path | None = None) -> str:
     directory, and occasionally a URL query string carrying a token.
     """
     text = " ".join(str(message).split())
-    home_str = str(home if home is not None else Path.home())
-    if home_str and home_str != "/":
+    home_path = home if home is not None else Path.home()
+    home_str = str(home_path)
+    # A home that is only a filesystem root would rewrite the prefix of every
+    # absolute path in the message. Comparing against the anchor covers "/" and
+    # the Windows spelling of the same degenerate case, "C:\".
+    if home_str and home_str != home_path.anchor:
         text = text.replace(home_str, "~")
     if len(text) > _MAX_MESSAGE_LEN:
         text = text[: _MAX_MESSAGE_LEN - 1].rstrip() + "…"

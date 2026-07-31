@@ -262,7 +262,13 @@ async def test_update_download_dir(client: AsyncClient, tmp_path: Path) -> None:
 async def test_update_download_dir_outside_root_is_403(
     client: AsyncClient, tmp_path: Path
 ) -> None:
-    response = await client.put("/api/config", json={"download_dir": "/etc/saveme"})
+    # Absolute *and* outside the root (which is tmp_path). A POSIX literal like
+    # "/etc/saveme" is rootless-but-driveless on Windows, so it fails the
+    # is_absolute() check first and comes back 422 instead of reaching the root
+    # comparison at all. Anchoring on tmp_path gives a native absolute path on
+    # both. Nothing is created: the root check runs before the mkdir.
+    outside = Path(tmp_path.anchor) / "saveme-outside-root"
+    response = await client.put("/api/config", json={"download_dir": str(outside)})
     assert response.status_code == 403
     assert response.json()["code"] == "outside_root"
 

@@ -17,6 +17,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .errors import ConfigError
 from .formats import FormatPreset
+from .resources import env_files
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +32,11 @@ SourceName = Literal["runtime", "env", "default"]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="SAVEME_",
-        env_file=".env",
+        # A plain ".env" resolves against the working directory, which for a
+        # double-clicked app is "/" on macOS and C:\Windows\System32 on
+        # Windows — so a .env sitting beside the executable would never be
+        # read. env_files() adds that location, keeping CWD highest priority.
+        env_file=env_files(),
         env_file_encoding="utf-8",
         extra="ignore",
     )

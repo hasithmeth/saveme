@@ -10,6 +10,81 @@ your computer except the requests yt-dlp makes to the site you asked about.
 
 ---
 
+## Download
+
+Prebuilt, **completely self-contained** — no Python, no yt-dlp, no ffmpeg to
+install. Grab the archive for your platform from the
+[latest release](../../releases/latest), unpack it, and run it.
+
+| Platform | File | Needs |
+|---|---|---|
+| Windows 10/11 (64-bit) | `saveme-<version>-windows-x64.zip` | — |
+| macOS, Apple Silicon | `saveme-<version>-macos-arm64.zip` | macOS 11+ |
+| macOS, Intel | `saveme-<version>-macos-x64.zip` | macOS 11+ |
+| Linux (x86_64) | `saveme-<version>-linux-x64.tar.gz` | glibc 2.28+ |
+
+Check your download against `SHA256SUMS.txt` in the release.
+
+### First run: getting past the security warning
+
+These builds are **not code-signed** — that requires paid certificates from
+Apple and Microsoft. Both systems will warn you the first time.
+
+**macOS.** The app is ad-hoc signed, which is the minimum that will run at all
+on Apple Silicon. Together with the quarantine flag macOS puts on any download,
+the message you get is *"saveme is damaged and can't be opened"*. That is
+Gatekeeper's wording for unsigned — **not** a corrupt download. Clear the flag
+once:
+
+```sh
+xattr -dr com.apple.quarantine /path/to/saveme.app
+```
+
+Or: System Settings → Privacy & Security → **Open Anyway**. (Right-click → Open
+stopped working reliably on macOS 15.)
+
+First launch takes ~10 seconds while Gatekeeper hashes the bundle; after that
+it's instant. saveme has no dock icon — its UI is the browser tab it opens — so
+quit it from Activity Monitor.
+
+**Windows.** SmartScreen shows "Windows protected your PC" → **More info** →
+**Run anyway**. Defender sometimes quarantines unsigned PyInstaller executables
+as a heuristic false positive; add an exclusion rather than re-downloading.
+
+**Linux.**
+
+```sh
+tar -xzf saveme-<version>-linux-x64.tar.gz
+./saveme-<version>-linux-x64/saveme/saveme
+```
+
+Opening a browser automatically needs `xdg-utils`; without it the URL is
+printed instead.
+
+### What's inside
+
+CPython 3.11, yt-dlp, a static ffmpeg + ffprobe pair, and the web UI — around
+300 MB unpacked, most of it ffmpeg. The settings panel shows which yt-dlp and
+ffmpeg versions your copy has.
+
+A packaged build **pins** its yt-dlp version, and sites break extractors
+constantly. If a URL stops working, download a newer release — one is built
+automatically each month. (Running from source, `uv lock --upgrade-package
+yt-dlp` fixes it immediately.)
+
+Logs go to `%LOCALAPPDATA%\saveme\saveme.log`, `~/Library/Logs/saveme/`, or
+`~/.local/state/saveme/`. A `.env` placed next to the executable is read too.
+
+The bundled ffmpeg is GPL-3.0-or-later; saveme is MIT and runs it as a separate
+process rather than linking it. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+and the `licenses/` folder inside each archive.
+
+---
+
+## Running from source
+
+Prefer this if you want to upgrade yt-dlp yourself, or you're developing.
+
 ## Requirements
 
 - **Python 3.11+**
@@ -24,12 +99,12 @@ your computer except the requests yt-dlp makes to the site you asked about.
 | Debian/Ubuntu | `sudo apt update && sudo apt install -y ffmpeg` |
 | macOS | `brew install ffmpeg` |
 | Windows | `winget install Gyan.FFmpeg` (or `choco install ffmpeg`) |
-| No admin rights | `uv sync --extra ffmpeg` |
+| No admin rights | Use the [prebuilt download](#download) — it bundles ffmpeg |
 
-The last option installs `imageio-ffmpeg`, which bundles a static `ffmpeg`
-binary. Note it does **not** ship `ffprobe`, which yt-dlp uses for some format
-detection — a bundled-only setup is slightly degraded. `/api/health` reports
-which one you have.
+`uv sync --extra ffmpeg` is a third option: it installs `imageio-ffmpeg`, which
+bundles a static `ffmpeg` binary. Note it does **not** ship `ffprobe`, which
+yt-dlp uses for some format detection, so that setup is slightly degraded.
+`/api/health` reports which one you have.
 
 ## Install and run
 
@@ -297,6 +372,24 @@ all and `static/` is a no-build-step vanilla frontend that polls `/api/jobs`.
 
 Jobs are in-memory only — they do not survive a restart. The downloaded files
 do, and yt-dlp resumes partial downloads, so re-queueing is cheap.
+
+### Building the desktop artifacts yourself
+
+```sh
+uv sync --group build
+python packaging/fetch_ffmpeg.py --target linux-x64   # or macos-arm64 / macos-x64 / windows-x64
+uv run pyinstaller packaging/saveme.spec --noconfirm --clean
+python packaging/smoke_test.py --binary dist/saveme/saveme
+```
+
+`packaging/ffmpeg.lock.json` pins the exact ffmpeg URLs and SHA-256 digests;
+the fetch script refuses to proceed on a mismatch. Re-pin deliberately with
+`--refresh`, which prints the new digests instead of enforcing the old ones.
+
+Releases are cut by pushing a `v*` tag, which must match `__version__` in
+`src/saveme/__init__.py` — `.github/workflows/release.yml` checks that before
+building anything, then publishes a **draft** release for a human to test and
+publish. `workflow_dispatch` builds all four platforms without tagging.
 
 ### Docker
 

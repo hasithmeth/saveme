@@ -1,0 +1,83 @@
+{
+  "_comment": [
+    "Pinned ffmpeg + ffprobe binaries bundled into the desktop builds.",
+    "Refresh with: python packaging/fetch_ffmpeg.py --target <t> --refresh",
+    "then paste the printed digests here in a single reviewable commit.",
+    "Never 'fix' a checksum mismatch by pasting the new digest without",
+    "first checking where it came from."
+  ],
+  "ffmpeg_version": "6.1.2",
+  "release_tag": "b6.1.2-rc.1",
+  "provenance": "https://github.com/descriptinc/ffmpeg-ffprobe-static",
+  "license": "GPL-3.0-or-later",
+  "license_note": [
+    "These are GPL builds. saveme itself is MIT and stays MIT: it never links",
+    "ffmpeg, it runs it as a separate process (ytdl.py hands yt-dlp a path), so",
+    "the combination is mere aggregation. The obligation is to ship the GPL",
+    "text and a source offer alongside the redistributed binaries, which the",
+    "archive does via licenses/.",
+    "",
+    "Alternative if the licence or the size becomes a problem: BtbN/FFmpeg-Builds",
+    "publishes smaller LGPL static builds for win64 and linux64 (no macOS). Those",
+    "omit only GPL-only encoders (libx264/libx265), which saveme never uses -- it",
+    "remuxes video and encodes audio with libmp3lame and native AAC."
+  ],
+  "targets": {
+    "linux-x64": {
+      "files": [
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-linux-x64",
+          "install_as": "ffmpeg",
+          "sha256": "d7791526ff9447dbdf88b78c43a2b98975862c8b18980b56b0f11e5bf1eafc08"
+        },
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffprobe-linux-x64",
+          "install_as": "ffprobe",
+          "sha256": "33e4d1be0482dce5355a04c62ccbda3d3f9f91fe4aa40cdb3585493278d91a1d"
+        }
+      ]
+    },
+    "macos-arm64": {
+      "files": [
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-darwin-arm64",
+          "install_as": "ffmpeg",
+          "sha256": "9f865039102a1139c7057d7f21ddaacd106d602fa3af1f99b70f43d520439b8c"
+        },
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffprobe-darwin-arm64",
+          "install_as": "ffprobe",
+          "sha256": "05a26b32c32115785d48b01601e104712bbc6c2b1d363b9cf44c42232684e25e"
+        }
+      ]
+    },
+    "macos-x64": {
+      "files": [
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-darwin-x64",
+          "install_as": "ffmpeg",
+          "sha256": "4a4a968b98859588e98500ae25973d80a5ca5eed0724222b9f76360dcb72a001"
+        },
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffprobe-darwin-x64",
+          "install_as": "ffprobe",
+          "sha256": "ce5414269f0efa1e88b5e23b57f801d5b9a40be554716544936e0332b4601a62"
+        }
+      ]
+    },
+    "windows-x64": {
+      "files": [
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffmpeg-win32-x64",
+          "install_as": "ffmpeg.exe",
+          "sha256": "4b3a7a7c41a4064a8738536da6a304371c1fdc567c599ccb768bebd49ccdb9fb"
+        },
+        {
+          "url": "https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/download/b6.1.2-rc.1/ffprobe-win32-x64",
+          "install_as": "ffprobe.exe",
+          "sha256": "c75d3ea9d6ab334ee2e90f15232af80aeac24d8a3185cd6ba19680acb8f43732"
+        }
+      ]
+    }
+  }
+}
