@@ -60,16 +60,29 @@ def _now(registry: ClientRegistry) -> float:
 
 # -- the exit decision -----------------------------------------------------
 
+# Boundary assertions pin the idle clock to an exactly representable value
+# instead of deriving `now` from the live loop clock. `idle_at + grace` is a
+# coin flip when idle_at came from loop.time(): for roughly 1% of plausible
+# values (a + 10) - a evaluates to 9.999999999999993, not 10, so the `>= grace`
+# comparison fails at random. The production comparison is against genuinely
+# elapsed time and the watchdog re-ticks every second, so it is unaffected --
+# this was only ever a flaw in the arithmetic these tests were doing.
+IDLE_AT = 1000.0
+
+
+def pin_clock(registry: ClientRegistry) -> None:
+    assert registry._idle_since is not None, "the idle clock should already be running"
+    registry._idle_since = IDLE_AT
+
 
 async def test_exits_once_the_last_client_has_been_gone_for_the_grace_period() -> None:
     registry, exits = make_registry(grace=10)
     registry.connect()
     registry.disconnect()
-    idle_at = registry._idle_since
-    assert idle_at is not None
+    pin_clock(registry)
 
-    assert registry._should_exit(idle_at + 9) is False, "inside the grace period"
-    assert registry._should_exit(idle_at + 10) is True
+    assert registry._should_exit(IDLE_AT + 9) is False, "inside the grace period"
+    assert registry._should_exit(IDLE_AT + 10) is True
 
 
 async def test_a_reload_inside_the_grace_period_does_not_exit() -> None:
@@ -77,11 +90,10 @@ async def test_a_reload_inside_the_grace_period_does_not_exit() -> None:
     registry, _ = make_registry(grace=10)
     registry.connect()
     registry.disconnect()
-    idle_at = registry._idle_since
-    assert idle_at is not None
+    pin_clock(registry)
 
     registry.connect()  # the reloaded page
-    assert registry._should_exit(idle_at + 999) is False
+    assert registry._should_exit(IDLE_AT + 999) is False
 
 
 async def test_an_active_download_outlives_the_window() -> None:
@@ -90,10 +102,9 @@ async def test_an_active_download_outlives_the_window() -> None:
     registry, exits = make_registry(grace=1, busy=True)
     registry.connect()
     registry.disconnect()
-    idle_at = registry._idle_since
-    assert idle_at is not None
+    pin_clock(registry)
 
-    assert registry._should_exit(idle_at + 3600) is False
+    assert registry._should_exit(IDLE_AT + 3600) is False
     assert exits == []
 
 
@@ -124,9 +135,9 @@ async def test_a_server_that_never_sees_a_browser_still_exits() -> None:
     registry, _ = make_registry(grace=10)
     await registry.start()
     try:
-        idle_at = registry._idle_since
-        assert idle_at is not None, "the clock starts at boot, not at first connect"
-        assert registry._should_exit(idle_at + 10) is True
+        assert registry._idle_since is not None, "the clock starts at boot, not at first connect"
+        pin_clock(registry)
+        assert registry._should_exit(IDLE_AT + 10) is True
     finally:
         await registry.stop()
 
