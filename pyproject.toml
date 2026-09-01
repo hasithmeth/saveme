@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
     "fastapi>=0.115,<1.0",
-    "uvicorn[standard]>=0.32,<1.0",
+    "uvicorn[standard]>=0.52.4,<1.0",
     # The curl-cffi extra supplies browser impersonation. Not optional in
     # practice: several extractors request it unconditionally and fail outright
     # without it, and sites that fingerprint TLS answer the media fetch with a
