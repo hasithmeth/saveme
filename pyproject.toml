@@ -41,7 +41,7 @@ dev = [
 ]
 # Browser tests. Separate from `dev` because it pulls a ~150MB browser that
 # only `pytest -m ui` needs: `uv sync --group ui && uv run playwright install chromium`.
-ui = ["playwright>=1.49"]
+ui = ["playwright>=1.62.0"]
 
 [build-system]
 requires = ["hatchling"]
