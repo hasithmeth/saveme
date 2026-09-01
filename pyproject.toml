@@ -37,7 +37,7 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "httpx>=0.27",
-    "ruff>=0.8",
+    "ruff>=0.16.5",
 ]
 # Browser tests. Separate from `dev` because it pulls a ~150MB browser that
 # only `pytest -m ui` needs: `uv sync --group ui && uv run playwright install chromium`.
